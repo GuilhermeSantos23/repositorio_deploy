@@ -1,166 +1,314 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { UserContext, type ProfileData } from './userContext';
-import type { RegisterData, User } from '../types/user';
+import type { AuthResult, RegisterData, User } from '../types/user';
+import type { ContaAtual } from '../services/authService';
 import {
-  alterarSenha,
-  autenticarUsuario,
-  atualizarUsuario,
-  buscarCpfLogado,
-  buscarUsuarioPorCpfPublico,
-  cadastrarUsuario,
-  garantirUsuarioDeTeste,
-  removerUsuarioLogado,
-  salvarUsuarioLogado,
-} from '../services/userService';
+  alterarSenhaCidadao,
+  cancelarDoisFatoresCidadao,
+  configurarDoisFatores,
+  loginCidadao,
+  obterContaAtual,
+  obterDadosCidadao,
+  possuiSessaoCidadao,
+  reenviarDoisFatoresCidadao,
+  sairCidadao,
+  verificarDoisFatoresCidadao,
+} from '../services/authService';
+import {
+  atualizarAvatarCidadao,
+  atualizarDadosCidadao,
+  cadastrarCidadaoApi,
+  obterContaCidadao,
+  type ContaCidadaoApi,
+  type DadosCidadaoApi,
+} from '../services/citizenService';
+import { clearSession } from '../services/sessionStore';
 
 interface UserProviderProps {
   children: ReactNode;
 }
 
-// Usuário "vazio", usado apenas enquanto ninguém está logado, para que
-// o resto do sistema não precise ficar checando "null" o tempo todo.
-const USUARIO_VAZIO: User = {
+interface ExtendedUser extends User {
+  birthDate: string;
+}
+
+const USUARIO_VAZIO: ExtendedUser = {
   firstName: '',
   lastName: '',
   fullName: '',
   cpf: '',
+  birthDate: '',
   password: '',
   region: 'Não informada',
   avatarId: null,
 };
 
-// Verifica se já existe um CPF logado salvo no localStorage (login
-// "lembrado" entre recarregamentos de página) e devolve o usuário
-// correspondente, ou o usuário vazio, se não houver ninguém logado.
-// Fica fora do componente e é usada como inicializador preguiçoso do
-// useState, para não precisar de um useEffect só para ler o estado
-// inicial (o que causaria uma renderização extra desnecessária).
-function buscarEstadoInicial(): { usuario: User; autenticado: boolean } {
-  garantirUsuarioDeTeste();
-
-  const cpfLogado = buscarCpfLogado();
-
-  if (cpfLogado) {
-    const usuarioEncontrado = buscarUsuarioPorCpfPublico(cpfLogado);
-
-    if (usuarioEncontrado) {
-      return { usuario: usuarioEncontrado, autenticado: true };
-    }
-  }
-
-  return { usuario: USUARIO_VAZIO, autenticado: false };
+function apenasDigitos(value: string): string {
+  return value.replace(/\D/g, '');
 }
 
-// Guarda o usuário logado e disponibiliza as ações de login, cadastro,
-// logout e atualização de perfil para todo o sistema.
+function mapearUsuario(
+  conta: ContaAtual,
+  dados: DadosCidadaoApi | null,
+  contaCidadao: ContaCidadaoApi | null,
+): ExtendedUser {
+  const nome = (dados?.nome ?? conta.nome ?? '').trim();
+  const partes = nome.split(/\s+/).filter(Boolean);
+  const regiao =
+    dados?.regiao ??
+    dados?.regiao_nome ??
+    dados?.cidade ??
+    dados?.municipio ??
+    contaCidadao?.regiao ??
+    contaCidadao?.regiao_nome ??
+    conta.regiao_nome ??
+    'Não informada';
+  const avatarId =
+    dados?.avatar_id ??
+    dados?.avatar ??
+    contaCidadao?.avatar_id ??
+    contaCidadao?.avatar ??
+    null;
+
+  return {
+    ...USUARIO_VAZIO,
+    firstName: partes[0] ?? '',
+    lastName: partes.slice(1).join(' '),
+    fullName: nome,
+    cpf: dados?.cpf ?? '',
+    birthDate: dados?.data_nascimento ?? '',
+    email: dados?.email ?? conta.email ?? '',
+    phone: dados?.telefone ?? '',
+    susCard: dados?.cartao_sus ?? '',
+    region: regiao || 'Não informada',
+    avatarId,
+  };
+}
+
 function UserProvider({ children }: UserProviderProps) {
-  const [usuarioLogado, setUsuarioLogado] = useState<User>(
-    () => buscarEstadoInicial().usuario,
-  );
-  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(
-    () => buscarEstadoInicial().autenticado,
-  );
+  const [usuarioLogado, setUsuarioLogado] = useState<ExtendedUser>(USUARIO_VAZIO);
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [isAuthLoading, setIsAuthLoading] = useState(true);
+  const [mustChangePassword, setMustChangePassword] = useState(false);
+  const [twoFactorPending, setTwoFactorPending] = useState(false);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const [linkPending, setLinkPending] = useState(false);
 
-  async function login(cpf: string, senha: string) {
-    const { resultado, usuario } = await autenticarUsuario(cpf, senha);
+  async function carregarDadosDaConta(conta: ContaAtual): Promise<void> {
+    if (conta.perfil !== 'cidadao') {
+      throw new Error('Esta conta não pertence ao perfil Cidadão.');
+    }
+    setMustChangePassword(Boolean(conta.deve_trocar_senha));
 
-    if (resultado.success && usuario) {
-      setUsuarioLogado(usuario);
-      setIsAuthenticated(true);
-      salvarUsuarioLogado(usuario.cpf);
+    let dados: DadosCidadaoApi | null = null;
+    let contaCidadao: ContaCidadaoApi | null = null;
+    let vinculoPendente = false;
+
+    const [dadosRes, contaRes] = await Promise.allSettled([
+      obterDadosCidadao<DadosCidadaoApi>(),
+      obterContaCidadao(),
+    ]);
+
+    if (dadosRes.status === 'fulfilled') {
+      dados = dadosRes.value;
+    } else {
+      vinculoPendente = true;
     }
 
-    return resultado;
-  }
-
-  async function register(dados: RegisterData) {
-    return await cadastrarUsuario(dados);
-  }
-
-  function logout() {
-    removerUsuarioLogado();
-    setUsuarioLogado(USUARIO_VAZIO);
-    setIsAuthenticated(false);
-  }
-
-  // Altera um campo do usuário logado e salva a alteração no
-  // localStorage, mantendo os dois sempre sincronizados.
-  function atualizarCampo(usuarioComAlteracao: User) {
-    setUsuarioLogado(usuarioComAlteracao);
-    atualizarUsuario(usuarioComAlteracao);
-  }
-
-  function setAvatarId(novoAvatarId: string | null) {
-    atualizarCampo({ ...usuarioLogado, avatarId: novoAvatarId });
-  }
-
-  // Salva TODOS os campos do Perfil de uma vez só.
-  // Antes existiam três funções separadas (nome, contato e região) e
-  // cada uma partia do mesmo usuário guardado no estado. Como o React
-  // só atualiza o estado depois que a função termina, a segunda chamada
-  // desfazia a primeira e a terceira desfazia a segunda: na prática, só
-  // a última alteração era salva. Com uma função única isso não
-  // acontece mais.
-  function updateProfile(dados: ProfileData) {
-    let regiaoFinal = dados.region.trim();
-
-    if (regiaoFinal === '') {
-      regiaoFinal = 'Não informada';
+    if (contaRes.status === 'fulfilled') {
+      contaCidadao = contaRes.value;
+      if (contaCidadao.vinculo_pendente) vinculoPendente = true;
     }
 
-    const primeiroNome = dados.firstName.trim();
-    const sobrenome = dados.lastName.trim();
-    const nomeCompleto = `${primeiroNome} ${sobrenome}`.trim();
+    setLinkPending(vinculoPendente);
+    setTwoFactorEnabled(
+      Boolean(contaCidadao?.dois_fatores_ativo ?? conta.dois_fatores_ativo),
+    );
+    setUsuarioLogado(mapearUsuario(conta, dados, contaCidadao));
+    setIsAuthenticated(true);
+  }
 
-    const usuarioAtualizado: User = {
-      ...usuarioLogado,
-      firstName: primeiroNome,
-      lastName: sobrenome,
-      fullName: nomeCompleto,
-      email: dados.email,
-      phone: dados.phone,
-      susCard: dados.susCard,
-      region: regiaoFinal,
+  async function refreshSession(): Promise<void> {
+    if (!possuiSessaoCidadao()) {
+      setUsuarioLogado(USUARIO_VAZIO);
+      setIsAuthenticated(false);
+      setMustChangePassword(false);
+      setTwoFactorEnabled(false);
+      setLinkPending(false);
+      return;
+    }
+    const conta = await obterContaAtual();
+    await carregarDadosDaConta(conta);
+  }
+
+  useEffect(() => {
+    let active = true;
+    async function restoreSession() {
+      if (!possuiSessaoCidadao()) {
+        if (active) setIsAuthLoading(false);
+        return;
+      }
+      try {
+        const conta = await obterContaAtual();
+        if (conta.perfil !== 'cidadao') {
+          throw new Error('Perfil de sessão incompatível.');
+        }
+
+        const [dadosRes, contaRes] = await Promise.allSettled([
+          obterDadosCidadao<DadosCidadaoApi>(),
+          obterContaCidadao(),
+        ]);
+
+        const dados = dadosRes.status === 'fulfilled' ? dadosRes.value : null;
+        const contaCidadao = contaRes.status === 'fulfilled' ? contaRes.value : null;
+        const vinculoPendente =
+          dadosRes.status === 'rejected' || Boolean(contaCidadao?.vinculo_pendente);
+
+        if (active) {
+          setMustChangePassword(Boolean(conta.deve_trocar_senha));
+          setLinkPending(vinculoPendente);
+          setTwoFactorEnabled(
+            Boolean(contaCidadao?.dois_fatores_ativo ?? conta.dois_fatores_ativo),
+          );
+          setUsuarioLogado(mapearUsuario(conta, dados, contaCidadao));
+          setIsAuthenticated(true);
+        }
+      } catch {
+        clearSession();
+        if (active) {
+          setUsuarioLogado(USUARIO_VAZIO);
+          setIsAuthenticated(false);
+          setMustChangePassword(false);
+          setTwoFactorEnabled(false);
+          setLinkPending(false);
+        }
+      } finally {
+        if (active) setIsAuthLoading(false);
+      }
+    }
+    void restoreSession();
+    return () => {
+      active = false;
     };
+  }, []);
 
-    atualizarCampo(usuarioAtualizado);
+  async function login(cpf: string, senha: string): Promise<AuthResult> {
+    const result = await loginCidadao(cpf, senha);
+    setTwoFactorPending(result.requiresTwoFactor);
+    if (result.success && !result.requiresTwoFactor && result.account) {
+      await carregarDadosDaConta(result.account);
+    }
+    return result;
   }
 
-  // Troca a senha do usuário logado.
-  // O userService confere a senha atual e a confirmação; aqui, quando
-  // dá certo, também atualizamos o usuário guardado no estado, para que
-  // o restante do sistema não continue trabalhando com a senha antiga.
+  async function verifyTwoFactor(codigo: string): Promise<AuthResult> {
+    const result = await verificarDoisFatoresCidadao(codigo);
+    setTwoFactorPending(result.requiresTwoFactor);
+    if (result.success && !result.requiresTwoFactor && result.account) {
+      await carregarDadosDaConta(result.account);
+    }
+    return result;
+  }
+
+  async function resendTwoFactor(): Promise<string> {
+    return reenviarDoisFatoresCidadao();
+  }
+
+  function cancelTwoFactor(): void {
+    cancelarDoisFatoresCidadao();
+    setTwoFactorPending(false);
+  }
+
+  async function register(dados: RegisterData): Promise<AuthResult> {
+    return cadastrarCidadaoApi(dados);
+  }
+
+  async function logout(): Promise<void> {
+    try {
+      await sairCidadao();
+    } finally {
+      setUsuarioLogado(USUARIO_VAZIO);
+      setIsAuthenticated(false);
+      setMustChangePassword(false);
+      setTwoFactorPending(false);
+      setTwoFactorEnabled(false);
+      setLinkPending(false);
+    }
+  }
+
+  async function setAvatarId(novoAvatarId: string | null): Promise<void> {
+    await atualizarAvatarCidadao(novoAvatarId);
+    setUsuarioLogado((current) => ({ ...current, avatarId: novoAvatarId }));
+  }
+
+  async function updateProfile(dados: ProfileData): Promise<void> {
+    const firstName = dados.firstName.trim();
+    const lastName = dados.lastName.trim();
+    const nomeCompleto = `${firstName} ${lastName}`.trim();
+    const region = dados.region.trim() || 'Não informada';
+    const telefoneDigitos = apenasDigitos(dados.phone);
+    const susDigitos = apenasDigitos(dados.susCard);
+
+    await atualizarDadosCidadao({
+      nome: nomeCompleto,
+      telefone: telefoneDigitos || null,
+      cartao_sus: susDigitos || null,
+      regiao: region === 'Não informada' ? null : region,
+    });
+
+    setUsuarioLogado((current) => ({
+      ...current,
+      firstName,
+      lastName,
+      fullName: nomeCompleto,
+      phone: dados.phone,
+      susCard: susDigitos,
+      region,
+    }));
+  }
+
+  async function toggleTwoFactor(ativo: boolean): Promise<boolean> {
+    const res = await configurarDoisFatores(ativo);
+    const nextValue = Boolean(res?.dois_fatores_ativo ?? ativo);
+    setTwoFactorEnabled(nextValue);
+    return nextValue;
+  }
+
   async function changePassword(
     senhaAtual: string,
     novaSenha: string,
     confirmacaoNovaSenha: string,
-  ) {
-    const resultado = await alterarSenha(
-      usuarioLogado.cpf,
-      senhaAtual,
-      novaSenha,
-      confirmacaoNovaSenha,
-    );
-
-    if (resultado.success) {
-      setUsuarioLogado({ ...usuarioLogado, password: novaSenha });
+  ): Promise<AuthResult> {
+    if (!novaSenha.trim() || novaSenha !== confirmacaoNovaSenha) {
+      return { success: false, message: 'A nova senha e a confirmação não coincidem.' };
     }
-
-    return resultado;
+    const result = await alterarSenhaCidadao(senhaAtual, novaSenha, confirmacaoNovaSenha);
+    setMustChangePassword(Boolean(result.mustChangePassword));
+    return { success: result.success, message: result.message };
   }
 
   return (
     <UserContext.Provider
       value={{
         isAuthenticated,
+        isAuthLoading,
+        mustChangePassword,
+        twoFactorPending,
+        twoFactorEnabled,
+        linkPending,
         login,
+        verifyTwoFactor,
+        resendTwoFactor,
+        cancelTwoFactor,
         register,
         logout,
+        refreshSession,
         userName: usuarioLogado.firstName || 'Usuário',
         firstName: usuarioLogado.firstName,
         lastName: usuarioLogado.lastName,
         fullName: usuarioLogado.fullName,
         cpf: usuarioLogado.cpf,
+        birthDate: usuarioLogado.birthDate,
         region: usuarioLogado.region,
         avatarId: usuarioLogado.avatarId,
         email: usuarioLogado.email ?? '',
@@ -168,6 +316,7 @@ function UserProvider({ children }: UserProviderProps) {
         susCard: usuarioLogado.susCard ?? '',
         setAvatarId,
         updateProfile,
+        toggleTwoFactor,
         changePassword,
       }}
     >

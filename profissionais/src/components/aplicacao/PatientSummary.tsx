@@ -42,6 +42,13 @@ export default function PatientSummary({ patient, compact, onViewBooklet, bookle
     );
   }
 
+  const extraItems = [
+    ...(patient.hasAccount !== undefined
+      ? [{ label: 'Conta Vac+', value: patient.hasAccount ? 'Possui conta' : 'Sem conta' }]
+      : []),
+    ...(patient.situacao ? [{ label: 'Situação', value: patient.situacao }] : []),
+  ];
+
   const items = patient.hasCaderneta
     ? [
         { label: 'Nome completo', value: patient.name },
@@ -50,10 +57,12 @@ export default function PatientSummary({ patient, compact, onViewBooklet, bookle
         { label: 'Idade', value: `${age} anos` },
         { label: 'Cartão SUS', value: patient.susCard || 'Não informado' },
         { label: 'Condição sensível', value: patient.sensitiveCondition || 'Não informada' },
+        ...extraItems,
       ]
     : [
         { label: 'Nome completo', value: patient.name },
         { label: 'Data de nascimento', value: formatAnyDate(patient.birthDate) },
+        ...extraItems,
       ];
 
   return (

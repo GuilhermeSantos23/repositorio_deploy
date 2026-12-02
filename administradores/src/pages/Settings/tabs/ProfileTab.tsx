@@ -26,9 +26,6 @@ function InfoField({ label, value }: InfoFieldProps) {
   );
 }
 
-// Os dados abaixo partem do administrador da unidade logado (mock de
-// sessão). Futuramente serão carregados do backend. Os campos cadastrais
-// são somente leitura: apenas a foto de perfil pode ser alterada nesta tela.
 function ProfileTab() {
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 

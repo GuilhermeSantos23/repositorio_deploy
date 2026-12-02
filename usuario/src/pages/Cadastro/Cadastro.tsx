@@ -26,8 +26,6 @@ interface CadastroErrors {
   lastName?: string;
   cpf?: string;
   dataNascimento?: string;
-  nomeMae?: string;
-  nomePai?: string;
   cep?: string;
   email?: string;
   telefone?: string;
@@ -44,8 +42,6 @@ function Cadastro() {
   const [lastName, setLastName] = useState('');
   const [cpf, setCpf] = useState('');
   const [dataNascimento, setDataNascimento] = useState('');
-  const [nomeMae, setNomeMae] = useState('');
-  const [nomePai, setNomePai] = useState('');
   const [cep, setCep] = useState('');
   const [email, setEmail] = useState('');
   const [telefone, setTelefone] = useState('');
@@ -78,9 +74,6 @@ function Cadastro() {
       const erroData = validarDataNascimento(dataNascimento);
       if (erroData) novosErros.dataNascimento = erroData;
     }
-
-    if (!nomeMae.trim()) novosErros.nomeMae = 'Nome da mãe é obrigatório.';
-    if (!nomePai.trim()) novosErros.nomePai = 'Nome do pai é obrigatório.';
 
     if (!cep.trim()) {
       novosErros.cep = 'CEP é obrigatório.';
@@ -145,8 +138,6 @@ function Cadastro() {
         lastName: lastName.trim(),
         cpf,
         birthDate: dataParaIso(dataNascimento),
-        motherName: nomeMae.trim(),
-        fatherName: nomePai.trim(),
         cep,
         email: email.trim(),
         password: senha,
@@ -253,22 +244,6 @@ function Cadastro() {
               error={errors.dataNascimento}
             />
           </div>
-
-          <FormField
-            label="Nome da mãe"
-            type="text"
-            value={nomeMae}
-            onChange={(event) => setNomeMae(event.target.value)}
-            error={errors.nomeMae}
-          />
-
-          <FormField
-            label="Nome do pai"
-            type="text"
-            value={nomePai}
-            onChange={(event) => setNomePai(event.target.value)}
-            error={errors.nomePai}
-          />
 
           <FormField
             label="CEP"

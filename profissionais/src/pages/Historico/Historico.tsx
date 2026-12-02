@@ -2,9 +2,12 @@ import { Tabs, Segmented, Table } from 'antd';
 import { SearchOutlined, UserOutlined } from '@ant-design/icons';
 import { useMemo, useState } from 'react';
 import { MOCK_HISTORY, type HistoryEntry } from '../../data/mockHistory';
-import { getAllApplications } from '../../services/applicationService';
-import { getLots } from '../../services/lotService';
+import { MOCK_APPLICATIONS } from '../../data/mockApplications';
+import { MOCK_LOTS } from '../../data/mockLots';
 import { getHistoryEntryTime } from '../../utils/historyOrder';
+
+const getAllApplications = () => MOCK_APPLICATIONS;
+const getLots = () => MOCK_LOTS;
 
 const columns = [
   { title: 'Horário', dataIndex: 'timestamp', key: 'timestamp' },
@@ -50,13 +53,6 @@ function formatHistoryDate(date: string): string {
 
 function getIntegratedHistory(): HistoryEntry[] {
   const applications = getAllApplications();
-  // application.lotCode nem sempre vem preenchido nos dados mock/seed
-  // (só é setado de fato ao registrar uma aplicação nova, ver
-  // applicationService.registerApplication). Por isso o lote é sempre
-  // resolvido a partir do lotService (application.lotId → lote), que é a
-  // mesma fonte de estoque usada em LoteTab e em Aplicações — o campo
-  // application.lotCode só serve de respaldo caso o lote não seja mais
-  // encontrado na lista atual.
   const lotById = new Map(getLots().map((lot) => [lot.id, lot]));
   const applicationEntries: HistoryEntry[] = applications.map((application) => {
     const lot = lotById.get(application.lotId);
@@ -85,9 +81,6 @@ function getIntegratedHistory(): HistoryEntry[] {
 
   const combinedHistory = [...applicationEntries, ...mockHistoryWithoutDuplicatedApplications];
 
-  // Do registro mais recente para o mais antigo, calculado a partir do
-  // próprio timestamp de cada registro (ver utils/historyOrder.ts) — nunca
-  // por uma ordem escrita manualmente aqui.
   return combinedHistory.sort(
     (a, b) => getHistoryEntryTime(b.timestamp) - getHistoryEntryTime(a.timestamp),
   );
@@ -214,8 +207,6 @@ function PacientesTab() {
 
 function LoteTab() {
   const [query, setQuery] = useState('');
-  // Só mostramos os detalhes/rastreabilidade depois que o profissional
-  // clica no lote encontrado — a busca sozinha só mostra o resultado.
   const [loteSelecionadoId, setLoteSelecionadoId] = useState<string | null>(null);
   const normalizedQuery = query.trim().toLowerCase();
 
@@ -223,7 +214,6 @@ function LoteTab() {
     ? getLots().find((lote) => lote.code.toLowerCase().includes(normalizedQuery))
     : undefined;
 
-  // Trocar a pesquisa esconde os detalhes de um lote clicado anteriormente.
   function handleQueryChange(value: string) {
     setQuery(value);
     setLoteSelecionadoId(null);

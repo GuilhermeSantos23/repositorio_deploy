@@ -15,19 +15,66 @@ interface HeaderProps {
 // Header sempre mostre os mesmos dados salvos em Configurações.
 function Header({ onMenuClick, userRole = 'Vac+ Cidadãos' }: HeaderProps) {
   const { userName, region } = useUser();
-  const { alert, hasUnreadNotification, markAlertAsRead } = useAlert();
+  const {
+    alert,
+    notifications,
+    hasUnreadNotification,
+    markAlertAsRead,
+    markNotificationAsRead,
+  } = useAlert();
   const today = formatFullDate(new Date());
 
-  // Conteúdo pequeno e discreto que aparece ao clicar no sino.
-  // Mostra somente o alerta atual (tipo + data).
   const conteudoAlertas = (
-    <div className="w-56">
-      {alert ? (
+    <div className="w-64">
+      {notifications.length > 0 ? (
+        <ul className="flex max-h-60 flex-col gap-2 overflow-y-auto">
+          {notifications.slice(0, 6).map((item) => {
+            const tituloExibido = item.campaign?.titulo || item.title;
+            const descricaoExibida = item.campaign?.descricao || item.message;
+            return (
+              <li key={item.id}>
+                <button
+                  type="button"
+                  onClick={() => markNotificationAsRead(item.id)}
+                  className="w-full rounded-md p-1.5 text-left hover:bg-gray-50"
+                >
+                  {tituloExibido && (
+                    <p className="text-sm font-bold text-gray-900">{tituloExibido}</p>
+                  )}
+                  {descricaoExibida && (
+                    <p className="mt-0.5 text-xs text-gray-600">{descricaoExibida}</p>
+                  )}
+                  {item.campaign && (item.campaign.dataInicio || item.campaign.dataFim) ? (
+                    <p className="mt-0.5 text-xs text-gray-400">
+                      {[
+                        item.campaign.dataInicio ? `Início: ${item.campaign.dataInicio}` : '',
+                        item.campaign.dataFim ? `Fim: ${item.campaign.dataFim}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  ) : (
+                    item.createdAt && (
+                      <p className="mt-0.5 text-xs text-gray-400">
+                        {formatShortDate(item.createdAt)}
+                      </p>
+                    )
+                  )}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      ) : alert ? (
         <div>
-          <p className="text-sm font-bold text-gray-900">{alert.title}</p>
-          <p className="mt-0.5 text-xs text-gray-500">
-            {formatShortDate(alert.issuedAt)}
-          </p>
+          {alert.title && (
+            <p className="text-sm font-bold text-gray-900">{alert.title}</p>
+          )}
+          {alert.issuedAt && (
+            <p className="mt-0.5 text-xs text-gray-500">
+              {formatShortDate(alert.issuedAt)}
+            </p>
+          )}
         </div>
       ) : (
         <p className="text-sm text-gray-500">

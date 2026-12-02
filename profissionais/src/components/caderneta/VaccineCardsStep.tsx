@@ -1,14 +1,25 @@
+import { Tooltip } from 'antd';
 import { Section, FieldError, FieldLabel, inputClass, secondaryButton } from '../aplicacao/Section';
 import { RECORTES } from '../../data/vaccinesData';
 import { isRecorteAvailableForAge } from '../../utils/ageRules';
 import { maskNumeric } from '../../utils/masks';
-import { validateCardEntry, type CardEntries, type CardEntry, type CardsByRecorte, type VaccineCard } from '../../utils/vaccineCards';
+import {
+  getCardKey,
+  hasMissingPreviousDose,
+  validateCardEntry,
+  type CardEntries,
+  type CardEntry,
+  type CardsByRecorte,
+  type VaccineCard,
+} from '../../utils/vaccineCards';
 import { getTodayDateString } from '../../utils/dateRules';
 import type { RecorteId } from '../../types/vaccine';
 
 interface Props {
   cards: CardsByRecorte;
   age: number;
+  faixaAtual?: RecorteId;
+  gruposPermitidos?: RecorteId[];
   birthDateIso: string;
   entries: CardEntries;
   activeTab: RecorteId;
@@ -20,10 +31,11 @@ interface Props {
 }
 
 function CardRow({
-  card, entry, birthDateIso, showErrors, onStatusChange, onFieldChange,
+  card, entry, isPreviousDoseMissing, birthDateIso, showErrors, onStatusChange, onFieldChange,
 }: {
   card: VaccineCard;
   entry: CardEntry | undefined;
+  isPreviousDoseMissing: boolean;
   birthDateIso: string;
   showErrors: boolean;
   onStatusChange: Props['onStatusChange'];
@@ -40,20 +52,43 @@ function CardRow({
           <p className="text-xs text-gray-600">{card.doseLabel} · {card.momentoLabel}</p>
           {card.note && <p className="mt-1 text-xs text-gray-500">{card.note}</p>}
         </div>
-        <div role="group" aria-label={`${card.vacinaNome}, ${card.doseLabel}`} className="flex overflow-hidden rounded-md border border-gray-300">
-          {([['aplicada', 'Tomada'], ['nao-realizada', 'Não tomada']] as const).map(([status, label]) => (
-            <button
-              key={status}
-              type="button"
-              aria-pressed={entry?.status === status}
-              onClick={() => onStatusChange(card.key, status)}
-              className={`px-4 py-1.5 text-sm font-medium ${
-                entry?.status === status ? 'bg-emerald-800 text-white' : 'bg-white text-gray-700 hover:bg-gray-50'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="flex flex-col items-end">
+          <div role="group" aria-label={`${card.vacinaNome}, ${card.doseLabel}`} className="flex overflow-hidden rounded-md border border-gray-300">
+            {([['aplicada', 'Tomada'], ['nao-realizada', 'Não tomada']] as const).map(([status, label]) => {
+              const disabled = status === 'aplicada' && isPreviousDoseMissing;
+              const button = (
+                <button
+                  key={status}
+                  type="button"
+                  disabled={disabled}
+                  aria-pressed={entry?.status === status}
+                  title={disabled ? 'Dose anterior não tomada.' : undefined}
+                  onClick={() => onStatusChange(card.key, status)}
+                  className={`px-4 py-1.5 text-sm font-medium ${
+                    disabled
+                      ? 'cursor-not-allowed bg-gray-100 text-gray-400'
+                      : entry?.status === status
+                        ? 'bg-emerald-800 text-white'
+                        : 'bg-white text-gray-700 hover:bg-gray-50'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+
+              if (!disabled) return button;
+              return (
+                <Tooltip key={status} title="Dose anterior não tomada." trigger={['hover', 'focus', 'click']}>
+                  <span className="inline-flex">{button}</span>
+                </Tooltip>
+              );
+            })}
+          </div>
+          {isPreviousDoseMissing && (
+            <p className="mt-1 text-right text-xs text-amber-700 sm:hidden">
+              Dose anterior não tomada.
+            </p>
+          )}
         </div>
       </div>
       {showErrors && !entry && <FieldError message="Marque se a dose foi tomada ou não." />}
@@ -93,10 +128,18 @@ function CardRow({
 
 /** Cards de vacina e dose prevista, agrupados por faixa etária. Grupos acima da idade do cidadão ficam bloqueados. */
 export default function VaccineCardsStep({
-  cards, age, birthDateIso, entries, activeTab, showErrors, onTabChange, onStatusChange, onFieldChange, onMarkPendingAsNotTaken,
+  cards, age, faixaAtual, gruposPermitidos, birthDateIso, entries, activeTab, showErrors, onTabChange, onStatusChange, onFieldChange, onMarkPendingAsNotTaken,
 }: Props) {
   const activeCards = cards[activeTab];
   const pending = activeCards.filter((card) => !entries[card.key]).length;
+  const dosesByVaccine = new Map<string, string[]>();
+  Object.values(cards).flat().forEach((card) => {
+    const list = dosesByVaccine.get(card.vacinaId) ?? [];
+    if (!list.includes(card.doseId)) list.push(card.doseId);
+    dosesByVaccine.set(card.vacinaId, list);
+  });
+  const ageOrder: Exclude<RecorteId, 'anual'>[] = ['crianca', 'adolescente', 'jovem', 'adulto', 'idoso'];
+  const faixaIndex = faixaAtual && faixaAtual !== 'anual' ? ageOrder.indexOf(faixaAtual) : -1;
 
   return (
     <Section title="Vacinas previstas">
@@ -107,7 +150,10 @@ export default function VaccineCardsStep({
 
       <div className="mb-4 flex flex-wrap gap-1 border-b border-gray-200 pb-2" role="tablist">
         {RECORTES.map((recorte) => {
-          const available = isRecorteAvailableForAge(recorte.id, age);
+          const recorteAgeIndex = recorte.id !== 'anual' ? ageOrder.indexOf(recorte.id) : -1;
+          const allowedByFaixaAtual = faixaIndex === -1 || recorte.id === 'anual' || recorteAgeIndex <= faixaIndex;
+          const allowedByBackendList = !gruposPermitidos || gruposPermitidos.includes(recorte.id);
+          const available = isRecorteAvailableForAge(recorte.id, age) && allowedByFaixaAtual && allowedByBackendList;
           const total = cards[recorte.id].length;
           const done = cards[recorte.id].filter((card) => entries[card.key]).length;
           return (
@@ -142,10 +188,26 @@ export default function VaccineCardsStep({
         <p className="text-sm text-gray-600">Não há doses previstas neste grupo para a idade do cidadão.</p>
       ) : (
         <ul className="flex flex-col gap-3">
-          {activeCards.map((card) => (
-            <CardRow key={card.key} card={card} entry={entries[card.key]} birthDateIso={birthDateIso}
-              showErrors={showErrors} onStatusChange={onStatusChange} onFieldChange={onFieldChange} />
-          ))}
+          {activeCards.map((card) => {
+            const vaccineDoseIds = dosesByVaccine.get(card.vacinaId) ?? [card.doseId];
+            const isPreviousDoseMissing = hasMissingPreviousDose(
+              card.doseId,
+              vaccineDoseIds,
+              (prevDoseId) => entries[getCardKey(card.vacinaId, prevDoseId)]?.status === 'aplicada',
+            );
+            return (
+              <CardRow
+                key={card.key}
+                card={card}
+                entry={entries[card.key]}
+                isPreviousDoseMissing={isPreviousDoseMissing}
+                birthDateIso={birthDateIso}
+                showErrors={showErrors}
+                onStatusChange={onStatusChange}
+                onFieldChange={onFieldChange}
+              />
+            );
+          })}
         </ul>
       )}
     </Section>

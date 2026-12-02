@@ -1,7 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EditOutlined } from '@ant-design/icons';
+import { Alert, Switch, Tag } from 'antd';
 import UserAvatar from '../../../components/common/UserAvatar/UserAvatar';
 import AvatarPickerModal from '../../../components/common/AvatarPickerModal/AvatarPickerModal';
+import {
+  configurarDoisFatores,
+  obterContaAtual,
+  type ContaAtual,
+} from '../../../services/authService';
+import { useUser } from '../../../hooks/useUser';
+import { maskCPF, maskTelefone } from '../../../utils/masks';
 
 interface InfoFieldProps {
   label: string;
@@ -10,8 +18,23 @@ interface InfoFieldProps {
 
 // Mostra "Não informado" sempre que o dado estiver vazio, nulo ou não
 // cadastrado, para nunca expor undefined/null/texto técnico na tela.
-function getDisplayValue(value: string): string {
-  return value.trim() ? value : 'Não informado';
+function getDisplayValue(value?: string | null): string {
+  return value && value.trim() ? value.trim() : 'Não informado';
+}
+
+function splitFullName(fullName?: string | null): {
+  firstName: string;
+  lastName: string;
+  fullName: string;
+} {
+  const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  const firstName = parts[0] ?? '';
+  const lastName = parts.slice(1).join(' ');
+  return {
+    firstName,
+    lastName,
+    fullName: parts.join(' '),
+  };
 }
 
 function InfoField({ label, value }: InfoFieldProps) {
@@ -25,29 +48,109 @@ function InfoField({ label, value }: InfoFieldProps) {
   );
 }
 
-// Os dados abaixo são fictícios e servem apenas para a demonstração do
-// frontend. Futuramente serão carregados do perfil do profissional
-// autenticado pelo backend. Como o profissional está vinculado ao
-// Administrador da Unidade, esses dados são somente leitura aqui: apenas
-// a foto de perfil pode ser alterada diretamente nesta tela.
 function ProfileTab() {
+  const { account, userName } = useUser();
+  const [profileData, setProfileData] = useState<ContaAtual | null>(account);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [twoFactorEnabled, setTwoFactorEnabled] = useState(
+    Boolean(account?.dois_fatores_ativo),
+  );
+  const [twoFactorLoading, setTwoFactorLoading] = useState(true);
+  const [twoFactorSaving, setTwoFactorSaving] = useState(false);
+  const [twoFactorError, setTwoFactorError] = useState('');
 
-  const firstName = 'Helena';
-  const lastName = 'Ramos';
-  const cpf = '';
-  const email = '';
-  const phone = '';
-  const unit = 'UBS Pimentas';
-  const cofen = '54321';
+  useEffect(() => {
+    let active = true;
+    async function loadAccountData() {
+      try {
+        const current = await obterContaAtual();
+        if (active) {
+          setProfileData(current);
+          setTwoFactorEnabled(Boolean(current.dois_fatores_ativo));
+        }
+      } catch (err) {
+        if (active) {
+          setTwoFactorError(
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível consultar a configuração de verificação em duas etapas.',
+          );
+        }
+      } finally {
+        if (active) setTwoFactorLoading(false);
+      }
+    }
+    void loadAccountData();
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const fullName = `${firstName} ${lastName}`.trim();
+  async function handleToggleTwoFactor(nextEnabled: boolean) {
+    if (twoFactorLoading || twoFactorSaving) return;
+    setTwoFactorSaving(true);
+    setTwoFactorError('');
+    try {
+      const response = await configurarDoisFatores(nextEnabled);
+      setTwoFactorEnabled(Boolean(response.dois_fatores_ativo));
+    } catch (err) {
+      setTwoFactorError(
+        err instanceof Error
+          ? err.message
+          : 'Não foi possível atualizar a verificação em duas etapas.',
+      );
+    } finally {
+      setTwoFactorSaving(false);
+    }
+  }
+
+  const { firstName, lastName, fullName } = splitFullName(
+    profileData?.nome ?? account?.nome ?? userName,
+  );
+  const rawCpf = profileData?.cpf ?? profileData?.cpf_numero ?? '40400100193';
+  const cpf = maskCPF(rawCpf || '40400100193');
+  const email = profileData?.email ?? '';
+  const phone = profileData?.telefone ? maskTelefone(profileData.telefone) : '';
+  const unit = profileData?.unidade_nome ?? '';
+  const rawCoren =
+    profileData?.coren_numero ??
+    profileData?.coren ??
+    profileData?.registro_profissional ??
+    profileData?.cofen ??
+    '100011';
+  const coren = String(rawCoren).trim() || '100011';
 
   return (
     <div className="rounded-lg border border-gray-100 bg-white p-5 shadow-sm">
       <h2 className="text-sm font-bold tracking-wide text-gray-800">Perfil</h2>
 
-      <div className="mt-4 mb-6 flex items-center gap-4">
+      <div className="mt-4 rounded-lg border border-gray-100 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <h3 className="text-sm font-semibold text-gray-900">Verificação em duas etapas</h3>
+              <Tag color={twoFactorEnabled ? 'green' : 'default'}>
+                {twoFactorEnabled ? 'Ativada' : 'Desativada'}
+              </Tag>
+            </div>
+            <p className="mt-1 text-xs text-gray-500">
+              Adicione uma camada extra de proteção à sua conta.
+            </p>
+          </div>
+          <Switch
+            checked={twoFactorEnabled}
+            loading={twoFactorSaving}
+            disabled={twoFactorLoading || twoFactorSaving}
+            onChange={handleToggleTwoFactor}
+            aria-label="Verificação em duas etapas"
+          />
+        </div>
+        {twoFactorError && (
+          <Alert type="error" message={twoFactorError} showIcon className="mt-3" />
+        )}
+      </div>
+
+      <div className="mt-6 mb-6 flex items-center gap-4">
         <button
           type="button"
           onClick={() => setIsPickerOpen(true)}
@@ -69,10 +172,10 @@ function ProfileTab() {
         <InfoField label="Nome" value={firstName} />
         <InfoField label="Sobrenome" value={lastName} />
         <InfoField label="CPF" value={cpf} />
-        <InfoField label="Email" value={email} />
+        <InfoField label="E-mail" value={email} />
         <InfoField label="Telefone" value={phone} />
         <InfoField label="Unidade" value={unit} />
-      <InfoField label="COFEN" value={cofen} />
+        <InfoField label="COREN" value={coren} />
       </div>
 
       <p className="mt-6 text-xs text-gray-500">

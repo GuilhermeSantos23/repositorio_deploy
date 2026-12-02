@@ -1,98 +1,218 @@
-import { useState } from 'react';
-import { Slider, Segmented, Alert } from 'antd';
+import { useEffect, useState } from 'react';
+import { Slider, Segmented, Alert, Spin, Modal } from 'antd';
 import {
   EnvironmentOutlined,
   ClockCircleOutlined,
   AimOutlined,
 } from '@ant-design/icons';
-import MiniMap from '../../components/common/MiniMap/MiniMap';
+import LeafletMap from '../../components/common/LeafletMap/LeafletMap';
+import {
+  obterUnidadesProximas,
+  registrarLocalizacaoSessao,
+} from '../../services/citizenService';
 
-type UnitType = 'publica' | 'privada';
-type TypeFilter = 'todas' | UnitType;
+type UnitNetwork = 'publica' | 'privada';
+type NetworkFilter = 'todas' | UnitNetwork;
 
 interface Unit {
   id: string;
   name: string;
-  type: UnitType;
-  distanceKm: number;
+  network: UnitNetwork;
+  distanceKm: number | null;
+  latitude: number | null;
+  longitude: number | null;
   address: string;
   hours: string;
   unavailableVaccines: string[];
 }
 
-// Unidades de exemplo, apenas para demonstrar a interface e os filtros.
-// Futuramente essa lista virá do backend, a partir da localização real do
-// usuário (raio máximo de 50 km).
-const EXAMPLE_UNITS: Unit[] = [
-  {
-    id: '1',
-    name: 'UBS Vila Nova',
-    type: 'publica',
-    distanceKm: 0.8,
-    address: 'Rua das Flores',
-    hours: 'Seg-Sex 7h-17h',
-    unavailableVaccines: ['Influenza'],
-  },
-  {
-    id: '2',
-    name: 'Clínica Saúde+',
-    type: 'privada',
-    distanceKm: 1.4,
-    address: 'Av. Paulista, 1500',
-    hours: 'Seg-Sáb 8h-19h',
-    unavailableVaccines: ['Influenza', 'Hepatite A', 'Febre Amarela'],
-  },
-  {
-    id: '3',
-    name: 'UBS Centro',
-    type: 'publica',
-    distanceKm: 2.1,
-    address: 'Praça da República, 50',
-    hours: 'Seg-Sex 7h-17h',
-    unavailableVaccines: ['Hepatite A'],
-  },
-  {
-    id: '4',
-    name: 'Posto Móvel Aeroporto',
-    type: 'publica',
-    distanceKm: 0.7,
-    address: 'Terminal 2, Saguão',
-    hours: 'Diariamente 6h-22h',
-    unavailableVaccines: ['Febre Amarela', 'Hepatite A'],
-  },
-];
-
-const typeLabel: Record<UnitType, string> = {
+const networkLabel: Record<UnitNetwork, string> = {
   publica: 'Pública',
   privada: 'Privada',
 };
 
+function formatAddress(item: Record<string, unknown>): string {
+  const logradouro = typeof item.logradouro === 'string' ? item.logradouro.trim() : '';
+  const numero =
+    item.numero !== undefined && item.numero !== null ? String(item.numero).trim() : '';
+  const bairro = typeof item.bairro === 'string' ? item.bairro.trim() : '';
+
+  const streetPart = [logradouro, numero].filter(Boolean).join(', ');
+  const full = [streetPart, bairro].filter(Boolean).join(' - ');
+  if (full) return full;
+
+  if (typeof item.endereco === 'string' && item.endereco.trim()) return item.endereco.trim();
+  return 'Endereço não informado';
+}
+
+function extractVaccineTerms(name: string): string[] {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .split(/,|\s+e\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+function deduplicateVaccines(vaccines: string[]): string[] {
+  const seen = new Set<string>();
+  const unique: { label: string; terms: string[] }[] = [];
+
+  for (const raw of vaccines) {
+    const trimmed = raw.trim().replace(/\s+/g, ' ');
+    if (!trimmed) continue;
+    const key = trimmed
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push({ label: trimmed, terms: extractVaccineTerms(trimmed) });
+  }
+
+  return unique
+    .filter(
+      (item) =>
+        !unique.some(
+          (other) =>
+            other !== item &&
+            other.terms.length > item.terms.length &&
+            item.terms.every((term) => other.terms.includes(term)),
+        ),
+    )
+    .map((item) => item.label);
+}
+
+function parseCoordinate(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+}
+
+function mapUnits(payload: unknown): Unit[] {
+  const rawList = Array.isArray(payload)
+    ? payload
+    : ((payload as Record<string, unknown>)?.unidades as unknown[]) ??
+      ((payload as Record<string, unknown>)?.items as unknown[]) ??
+      [];
+
+  return rawList
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+    .map((item, idx) => {
+      const rawNetwork = String(item.rede ?? '').toLowerCase();
+      const network: UnitNetwork = rawNetwork.includes('priv') ? 'privada' : 'publica';
+
+      const distRaw = item.distancia_km;
+      const parsedDist =
+        typeof distRaw === 'number'
+          ? distRaw
+          : typeof distRaw === 'string' && distRaw.trim() !== ''
+            ? Number(distRaw)
+            : NaN;
+      const distanceKm = Number.isFinite(parsedDist) ? parsedDist : null;
+
+      const indispRaw = item.estoque_indisponivel;
+      const rawVaccines = Array.isArray(indispRaw)
+        ? indispRaw
+            .map((v) =>
+              typeof v === 'string'
+                ? v
+                : String((v as Record<string, unknown>)?.nome ?? (v as Record<string, unknown>)?.vacina ?? ''),
+            )
+            .filter(Boolean)
+        : [];
+      const unavailableVaccines = deduplicateVaccines(rawVaccines);
+
+      return {
+        id: String(item.id ?? item.unidade_id ?? idx),
+        name: String(item.nome ?? 'Unidade de Saúde'),
+        network,
+        distanceKm,
+        latitude: parseCoordinate(item.latitude),
+        longitude: parseCoordinate(item.longitude),
+        address: formatAddress(item),
+        hours:
+          typeof item.horario_funcionamento === 'string' && item.horario_funcionamento.trim()
+            ? item.horario_funcionamento.trim()
+            : 'Horário não informado',
+        unavailableVaccines,
+      };
+    });
+}
+
 function UnidadesProximas() {
   const [maxDistance, setMaxDistance] = useState(50);
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('todas');
+  const [networkFilter, setNetworkFilter] = useState<NetworkFilter>('todas');
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
   const [locationMessage, setLocationMessage] = useState('');
+  const [selectedUnitForStock, setSelectedUnitForStock] = useState<Unit | null>(null);
 
-  const filteredUnits = EXAMPLE_UNITS.filter((unit) => {
-    const withinDistance = unit.distanceKm <= maxDistance;
-    const matchesType = typeFilter === 'todas' || unit.type === typeFilter;
-    return withinDistance && matchesType;
+  useEffect(() => {
+    if (!coords) return;
+    const currentCoords = coords;
+
+    let active = true;
+    const timer = window.setTimeout(async () => {
+      setLoading(true);
+      setError('');
+      try {
+        const raw = await obterUnidadesProximas({
+          latitude: currentCoords.latitude,
+          longitude: currentCoords.longitude,
+          raioKm: maxDistance,
+        });
+        if (active) setUnits(mapUnits(raw));
+      } catch (err) {
+        if (active) {
+          setUnits([]);
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível buscar as unidades próximas.',
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [coords, maxDistance]);
+
+  const filteredUnits = units.filter((unit) => {
+    const withinDistance = unit.distanceKm === null || unit.distanceKm <= maxDistance;
+    const matchesNetwork = networkFilter === 'todas' || unit.network === networkFilter;
+    return withinDistance && matchesNetwork;
   });
 
-  // Usa a Geolocation API do navegador para capturar a posição do usuário.
-  // As coordenadas serão enviadas ao backend futuramente, para calcular as
-  // unidades realmente próximas. Nenhuma chamada à API é feita aqui ainda.
   function handleUseLocation() {
     if (!navigator.geolocation) {
       setLocationMessage('Seu navegador não suporta localização.');
       return;
     }
 
+    setError('');
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const { latitude, longitude } = position.coords;
+        setCoords({ latitude, longitude });
         setLocationMessage(
-          `Localização capturada (${latitude.toFixed(4)}, ${longitude.toFixed(4)}). As unidades abaixo ainda são de demonstração.`,
+          `Localização capturada (${latitude.toFixed(4)}, ${longitude.toFixed(4)}).`,
         );
+        void registrarLocalizacaoSessao(latitude, longitude).catch(() => {
+          /* falha no registro opcional não impede a consulta de unidades próximas */
+        });
       },
       () => {
         setLocationMessage(
@@ -131,6 +251,15 @@ function UnidadesProximas() {
           />
         )}
 
+        {error && (
+          <Alert
+            type="error"
+            message={error}
+            showIcon
+            className="mt-3"
+          />
+        )}
+
         <div className="mt-5 grid grid-cols-1 gap-6 sm:grid-cols-2">
           <div>
             <p className="mb-2 text-sm font-medium text-gray-700">
@@ -149,8 +278,8 @@ function UnidadesProximas() {
               Tipo de unidade
             </p>
             <Segmented
-              value={typeFilter}
-              onChange={(value) => setTypeFilter(value as TypeFilter)}
+              value={networkFilter}
+              onChange={(value) => setNetworkFilter(value as NetworkFilter)}
               options={[
                 { label: 'Todas', value: 'todas' },
                 { label: 'Pública', value: 'publica' },
@@ -161,55 +290,110 @@ function UnidadesProximas() {
         </div>
       </div>
 
-      <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
-        {filteredUnits.map((unit) => (
-          <div
-            key={unit.id}
-            className="rounded-lg border border-gray-100 bg-white p-5 shadow-sm"
-          >
-            <div className="flex items-start justify-between gap-4">
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-gray-500">
-                    {typeLabel[unit.type]}
-                  </span>
-                  <span className="text-xs font-semibold text-gray-500">
-                    {unit.distanceKm.toFixed(1)}km
-                  </span>
+      {coords && (
+        <div className="mt-6 rounded-lg border border-gray-100 bg-white p-3 shadow-sm">
+          <LeafletMap userCoords={coords} units={filteredUnits} />
+        </div>
+      )}
+
+      {loading ? (
+        <div className="mt-8 flex justify-center py-8">
+          <Spin />
+        </div>
+      ) : (
+        <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {filteredUnits.map((unit) => {
+            const previewVaccines = unit.unavailableVaccines.slice(0, 3);
+            const remainingCount = unit.unavailableVaccines.length - 3;
+
+            return (
+              <div
+                key={unit.id}
+                className="rounded-lg border border-gray-100 bg-white p-5 shadow-sm"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-gray-500">
+                      {networkLabel[unit.network]}
+                    </span>
+                    <span className="text-xs font-semibold text-gray-500">
+                      {unit.distanceKm !== null
+                        ? `${unit.distanceKm.toFixed(1)}km`
+                        : 'Distância não informada'}
+                    </span>
+                  </div>
+
+                  <h2 className="mt-2 text-base font-bold text-gray-900">
+                    {unit.name}
+                  </h2>
+
+                  <p className="mt-1 flex items-center gap-1 text-xs text-gray-500">
+                    <EnvironmentOutlined />
+                    {unit.address}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1 text-xs text-gray-500">
+                    <ClockCircleOutlined />
+                    {unit.hours}
+                  </p>
+
+                  <p className="mt-3 text-xs font-medium text-gray-500">
+                    Estoque indisponível
+                  </p>
+                  <div className="mt-1 text-xs font-medium text-red-500">
+                    {previewVaccines.length > 0 ? (
+                      <span>
+                        {previewVaccines.join(' · ')}
+                        {remainingCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedUnitForStock(unit)}
+                            className="ml-1.5 inline-flex items-center rounded bg-red-50 px-1.5 py-0.5 text-xs font-semibold text-red-600 transition-colors hover:bg-red-100"
+                            aria-label={`Ver todas as ${unit.unavailableVaccines.length} vacinas indisponíveis`}
+                          >
+                            +{remainingCount}
+                          </button>
+                        )}
+                      </span>
+                    ) : (
+                      'Nenhuma vacina em falta'
+                    )}
+                  </div>
                 </div>
-
-                <h2 className="mt-2 text-base font-bold text-gray-900">
-                  {unit.name}
-                </h2>
-
-                <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
-                  <EnvironmentOutlined />
-                  {unit.address}
-                </p>
-                <p className="mt-1 flex items-center gap-1 text-sm text-gray-500">
-                  <ClockCircleOutlined />
-                  {unit.hours}
-                </p>
-
-                <p className="mt-3 text-xs font-medium text-gray-500">
-                  Estoque indisponível
-                </p>
-                <p className="mt-1 text-sm font-medium text-red-500">
-                  {unit.unavailableVaccines.join(', ')}
-                </p>
               </div>
+            );
+          })}
 
-              <MiniMap />
-            </div>
-          </div>
-        ))}
+          {!coords && !error && (
+            <p className="text-sm text-gray-500 sm:col-span-2">
+              Clique em &quot;Usar minha localização&quot; para buscar unidades próximas.
+            </p>
+          )}
 
-        {filteredUnits.length === 0 && (
-          <p className="text-sm text-gray-500 sm:col-span-2">
-            Nenhuma unidade encontrada com os filtros selecionados.
-          </p>
-        )}
-      </div>
+          {coords && filteredUnits.length === 0 && !error && (
+            <p className="text-sm text-gray-500 sm:col-span-2">
+              Nenhuma unidade encontrada com os filtros selecionados.
+            </p>
+          )}
+        </div>
+      )}
+
+      <Modal
+        open={Boolean(selectedUnitForStock)}
+        onCancel={() => setSelectedUnitForStock(null)}
+        footer={null}
+        title={
+          selectedUnitForStock
+            ? `Estoque indisponível — ${selectedUnitForStock.name}`
+            : 'Estoque indisponível'
+        }
+        centered
+      >
+        <ul className="mt-2 space-y-1.5 text-sm text-gray-700">
+          {selectedUnitForStock?.unavailableVaccines.map((vaccine) => (
+            <li key={vaccine}>{vaccine}</li>
+          ))}
+        </ul>
+      </Modal>
     </div>
   );
 }

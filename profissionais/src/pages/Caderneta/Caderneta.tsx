@@ -3,9 +3,13 @@ import type { Patient } from '../../types/patient';
 import type { RecorteId, SensitiveCondition } from '../../types/vaccine';
 import type { VaccinationRecord } from '../../types/vaccinationRecord';
 import { searchCitizen } from '../../services/cpfService';
-import { getPatientBooklet, saveBooklet } from '../../services/cadernetaService';
+import {
+  getBookletCardsMetadata,
+  getPatientBooklet,
+  saveBooklet,
+  type BookletCardsMetadata,
+} from '../../services/cadernetaService';
 import { saveCitizenRegistration } from '../../services/citizenService';
-import { registerCadernetaRegistration } from '../../services/dashboardService';
 import { calculateAge, getRecorteByAge, isRecorteAvailableForAge } from '../../utils/ageRules';
 import { getTodayDateString } from '../../utils/dateRules';
 import { brazilianDateToIso, formatAnyDate } from '../../utils/formatDate';
@@ -19,6 +23,9 @@ import {
   buildRecordsFromCards,
   buildVaccineCards,
   entriesFromRecords,
+  getCardKey,
+  getRequiredPreviousDoseIds,
+  hasMissingPreviousDose,
   validateCardEntry,
   type CardEntries,
   type CardEntry,
@@ -64,6 +71,8 @@ function Caderneta() {
   const [conditionError, setConditionError] = useState('');
   const [entries, setEntries] = useState<CardEntries>({});
   const [activeTab, setActiveTab] = useState<RecorteId>('crianca');
+  const [faixaAtual, setFaixaAtual] = useState<RecorteId | undefined>();
+  const [gruposPermitidos, setGruposPermitidos] = useState<RecorteId[] | undefined>();
   const [showCardErrors, setShowCardErrors] = useState(false);
   const [cardsError, setCardsError] = useState('');
 
@@ -119,6 +128,8 @@ function Caderneta() {
     setCondition(undefined);
     setConditionError('');
     setEntries({});
+    setFaixaAtual(undefined);
+    setGruposPermitidos(undefined);
     setShowCardErrors(false);
     setCardsError('');
     setSubmitError('');
@@ -145,7 +156,12 @@ function Caderneta() {
     setLoading(true);
     setLoadError('');
     try {
-      const existing = nextMode === 'alterar' ? await getPatientBooklet(patient) : [];
+      const [existing, cardsMeta] = await Promise.all([
+        nextMode === 'alterar' ? getPatientBooklet(patient) : Promise.resolve([]),
+        patient.id
+          ? getBookletCardsMetadata(patient.id)
+          : Promise.resolve<BookletCardsMetadata>({}),
+      ]);
       setRecords(existing);
       setMode(nextMode);
       setForm({
@@ -158,7 +174,13 @@ function Caderneta() {
       setHasCondition(nextMode === 'alterar' ? (patient.sensitiveCondition ? 'sim' : 'nao') : undefined);
       setCondition(patient.sensitiveCondition);
       setEntries(entriesFromRecords(existing));
-      setActiveTab(getRecorteByAge(age));
+      setFaixaAtual(cardsMeta.faixaAtual);
+      setGruposPermitidos(cardsMeta.gruposPermitidos);
+      const initialTab =
+        cardsMeta.faixaAtual && isRecorteAvailableForAge(cardsMeta.faixaAtual, age)
+          ? cardsMeta.faixaAtual
+          : getRecorteByAge(age);
+      setActiveTab(initialTab);
       setFormErrors({});
       setStep('cadastro');
     } catch {
@@ -227,11 +249,45 @@ function Caderneta() {
   // ---- Cards ----
 
   function handleStatusChange(key: string, status: CardEntry['status']) {
-    setEntries((current) => ({
-      ...current,
-      // Ao trocar para "não tomada" os dados de aplicação deixam de valer.
-      [key]: status === 'aplicada' ? { ...current[key], status } : { status },
-    }));
+    setEntries((current) => {
+      const targetCard = allCards.find((card) => card.key === key);
+      if (targetCard) {
+        const vaccineDoseIds = allCards
+          .filter((card) => card.vacinaId === targetCard.vacinaId)
+          .map((card) => card.doseId);
+
+        if (
+          status === 'aplicada' &&
+          hasMissingPreviousDose(
+            targetCard.doseId,
+            vaccineDoseIds,
+            (prevDoseId) => current[getCardKey(targetCard.vacinaId, prevDoseId)]?.status === 'aplicada',
+          )
+        ) {
+          return current;
+        }
+
+        if (status === 'nao-realizada') {
+          const next: CardEntries = { ...current, [key]: { status } };
+          for (const card of allCards) {
+            if (
+              card.vacinaId === targetCard.vacinaId &&
+              next[card.key]?.status === 'aplicada' &&
+              getRequiredPreviousDoseIds(card.doseId, vaccineDoseIds).includes(targetCard.doseId)
+            ) {
+              delete next[card.key];
+            }
+          }
+          return next;
+        }
+      }
+
+      return {
+        ...current,
+        // Ao trocar para "não tomada" os dados de aplicação deixam de valer.
+        [key]: status === 'aplicada' ? { ...current[key], status } : { status },
+      };
+    });
   }
 
   function handleFieldChange(key: string, changes: Partial<CardEntry>) {
@@ -277,7 +333,7 @@ function Caderneta() {
     setSubmitError('');
 
     try {
-      await saveCitizenRegistration(patient.cpfFormatted, {
+      const citizenId = await saveCitizenRegistration(patient, {
         email: draftPatient.email,
         gender: draftPatient.gender,
         susCard: draftPatient.susCard,
@@ -285,15 +341,18 @@ function Caderneta() {
         fatherName: draftPatient.fatherName,
         sensitiveCondition,
       });
-      await saveBooklet(patient.cpfFormatted, draftRecords);
-      registerCadernetaRegistration();
+      await saveBooklet(citizenId, draftRecords);
 
       // A tela só mostra sucesso depois que tudo foi salvo.
-      setPatient(draftPatient);
+      setPatient({ ...draftPatient, id: citizenId });
       setRecords(draftRecords);
       setStep('concluido');
-    } catch {
-      setSubmitError('Não foi possível salvar a caderneta. Nenhuma alteração foi confirmada; tente novamente.');
+    } catch (error) {
+      setSubmitError(
+        error instanceof Error && error.message
+          ? error.message
+          : 'Não foi possível salvar a caderneta. Nenhuma alteração foi confirmada; tente novamente.',
+      );
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -409,11 +468,18 @@ function Caderneta() {
           <VaccineCardsStep
             cards={cards}
             age={age}
+            faixaAtual={faixaAtual}
+            gruposPermitidos={gruposPermitidos}
             birthDateIso={birthDateIso}
             entries={entries}
             activeTab={activeTab}
             showErrors={showCardErrors}
-            onTabChange={(id) => isRecorteAvailableForAge(id, age) && setActiveTab(id)}
+            onTabChange={(id) => {
+              const allowedByList = !gruposPermitidos || gruposPermitidos.includes(id);
+              if (isRecorteAvailableForAge(id, age) && allowedByList) {
+                setActiveTab(id);
+              }
+            }}
             onStatusChange={handleStatusChange}
             onFieldChange={handleFieldChange}
             onMarkPendingAsNotTaken={handleMarkPending}

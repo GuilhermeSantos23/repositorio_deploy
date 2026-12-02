@@ -26,8 +26,8 @@ export interface RegisterData {
   cpf: string;
   // Data de nascimento no formato AAAA-MM-DD.
   birthDate: string;
-  motherName: string;
-  fatherName: string;
+  motherName?: string;
+  fatherName?: string;
   cep: string;
   email: string;
   password: string;
@@ -47,4 +47,6 @@ export interface AuthResult {
   // Motivo da falha, quando a tela precisa reagir a ele (ex: mostrar o
   // erro junto ao campo CPF).
   code?: 'cpf_duplicado' | 'erro_conexao';
+  requiresTwoFactor?: boolean;
+  mustChangePassword?: boolean;
 }

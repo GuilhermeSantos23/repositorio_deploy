@@ -1,39 +1,85 @@
+import { apiRequest } from './apiClient';
+import { ENDPOINTS } from './endpoints';
 import type { Patient } from '../types/patient';
+import { brazilianDateToIso } from '../utils/formatDate';
 
-const STORAGE_KEY = 'vacmais-profissionais-citizens';
-
-/** Dados do cadastro do cidadão preenchidos pelo profissional. */
 export type CitizenRegistration = Pick<
   Patient,
   'email' | 'gender' | 'susCard' | 'motherName' | 'fatherName' | 'sensitiveCondition'
 >;
 
-type StoredCitizens = Record<string, CitizenRegistration>;
+type AnyObj = Record<string, unknown>;
+
+function extractCitizenId(res: unknown): number | undefined {
+  if (!res || typeof res !== 'object') return undefined;
+  const obj = res as AnyObj;
+  const raw =
+    obj.cidadao_id ??
+    obj.id ??
+    (obj.cidadao && typeof obj.cidadao === 'object'
+      ? (obj.cidadao as AnyObj).id
+      : undefined);
+  if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+  if (typeof raw === 'string' && raw.trim() !== '') {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return undefined;
+}
 
 /**
- * Boundary for the citizen registration.
- *
- * Name, CPF and birth date come from the CPF lookup and are never edited here.
- * The rest is kept locally until the citizen API exists; the citizen record
- * lets the caderneta be linked even when the person has no Vac+ account.
+ * Cadastra (via /cidadaos/cadastro-simplificado ou /cidadaos) ou atualiza
+ * (via PATCH /cidadaos/{cidadao_id}) os dados do cidadão e sua condição sensível.
  */
-export function getCitizenRegistration(cpfFormatted: string): CitizenRegistration | undefined {
-  return readAll()[cpfFormatted];
-}
-
 export async function saveCitizenRegistration(
-  cpfFormatted: string,
+  patient: Patient,
   registration: CitizenRegistration,
-): Promise<void> {
-  const all = readAll();
-  all[cpfFormatted] = registration;
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(all));
-}
+): Promise<number> {
+  const basePayload: Record<string, unknown> = {
+    cpf: patient.cpfDigits,
+    nome: patient.name,
+    data_nascimento: brazilianDateToIso(patient.birthDate),
+    email: registration.email || undefined,
+    genero: registration.gender || undefined,
+    cartao_sus: registration.susCard ? registration.susCard.replace(/\D/g, '') : undefined,
+    nome_mae: registration.motherName || undefined,
+    nome_pai: registration.fatherName || undefined,
+  };
 
-function readAll(): StoredCitizens {
-  try {
-    return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') as StoredCitizens;
-  } catch {
-    return {};
+  let citizenId = patient.id;
+
+  if (citizenId) {
+    await apiRequest(ENDPOINTS.citizens.update(citizenId), {
+      method: 'PATCH',
+      body: basePayload,
+    });
+  } else if (patient.tokenValidacao) {
+    const created = await apiRequest<unknown>(ENDPOINTS.citizens.createSimplified, {
+      method: 'POST',
+      body: { ...basePayload, token_validacao: patient.tokenValidacao },
+    });
+    citizenId = extractCitizenId(created);
+  } else {
+    const created = await apiRequest<unknown>(ENDPOINTS.citizens.createWithBooklet, {
+      method: 'POST',
+      body: basePayload,
+    });
+    citizenId = extractCitizenId(created);
   }
+
+  if (!citizenId) {
+    throw new Error('O servidor não retornou o identificador do cidadão.');
+  }
+
+  if (registration.sensitiveCondition) {
+    await apiRequest(ENDPOINTS.citizenConditions.create(citizenId), {
+      method: 'POST',
+      body: {
+        nome: registration.sensitiveCondition,
+        descricao: registration.sensitiveCondition,
+      },
+    });
+  }
+
+  return citizenId;
 }

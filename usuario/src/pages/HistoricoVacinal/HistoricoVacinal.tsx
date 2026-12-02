@@ -1,38 +1,94 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { Alert, Spin } from 'antd';
 import CartaoVacinas from '../../components/Historico/CartaoVacinas';
-import { criarVacinasPrevistasMock } from '../../data/historicoVacinalMock';
-import { classificarVacinas, textoAtraso } from '../../utils/prazosVacinais';
+import SemCadernetaCard from '../../components/booklet/SemCadernetaCard';
+import { textoAtraso } from '../../utils/prazosVacinais';
 import { formatMonthYear } from '../../utils/formatDate';
 import { useUser } from '../../hooks/useUser';
+import { ApiError } from '../../services/apiClient';
+import {
+  obterCadernetaCompleta,
+  obterSituacaoCaderneta,
+} from '../../services/citizenService';
+import {
+  hasRealBooklet,
+  mapSituacaoVacinal,
+  type SituacaoVacinalMapeada,
+} from '../../utils/bookletMapper';
 
 function HistoricoVacinal() {
   const { userName } = useUser();
+  const [hasBooklet, setHasBooklet] = useState(false);
+  const [situacao, setSituacao] = useState<SituacaoVacinalMapeada>({
+    proximas: [],
+    pendentes: [],
+    atrasadas: [],
+  });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
 
-  // As vacinas vêm de dados simulados (ver data/historicoVacinalMock.ts).
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      setLoading(true);
+      setError('');
+      try {
+        const allowNotFound = (err: unknown) => {
+          if (err instanceof ApiError && err.status === 404) return null;
+          throw err;
+        };
+
+        const [cadernetaRaw, situacaoRaw] = await Promise.all([
+          obterCadernetaCompleta().catch(allowNotFound),
+          obterSituacaoCaderneta().catch(allowNotFound),
+        ]);
+        if (!active) return;
+
+        const bookletExists = hasRealBooklet(cadernetaRaw, situacaoRaw);
+        setHasBooklet(bookletExists);
+        setSituacao(
+          bookletExists
+            ? mapSituacaoVacinal(situacaoRaw)
+            : { proximas: [], pendentes: [], atrasadas: [] },
+        );
+      } catch (err) {
+        if (active) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Não foi possível carregar o histórico vacinal.',
+          );
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const { proximas, pendentes, atrasadas } = useMemo(() => {
     const hoje = new Date();
-    const grupos = classificarVacinas(criarVacinasPrevistasMock(hoje), hoje);
-
     return {
-      // Só as 3 próximas vacinas.
-      proximas: grupos.proximas.slice(0, 3).map((v) => ({
+      proximas: situacao.proximas.slice(0, 3).map((v) => ({
         id: v.id,
         nome: v.nome,
         info: `Prevista para ${formatMonthYear(v.dataPrevista)}`,
       })),
-      pendentes: grupos.pendentes.map((v) => ({
+      pendentes: situacao.pendentes.map((v) => ({
         id: v.id,
         nome: v.nome,
         info: `Campanha até ${formatMonthYear(v.dataLimite)}`,
       })),
-      // Já vêm do maior atraso para o menor.
-      atrasadas: grupos.atrasadas.map((v) => ({
+      atrasadas: situacao.atrasadas.map((v) => ({
         id: v.id,
         nome: v.nome,
         info: textoAtraso(v.dataLimite, hoje),
       })),
     };
-  }, []);
+  }, [situacao]);
 
   return (
     <div>
@@ -41,31 +97,41 @@ function HistoricoVacinal() {
         Aqui estão suas próximas vacinas, as pendentes e as que estão em atraso
       </p>
 
-      <div className="mt-6 flex flex-col gap-5">
-        <CartaoVacinas
-          titulo="PRÓXIMAS VACINAS"
-          itens={proximas}
-          textoVazio="Nenhuma vacina prevista por enquanto."
-          atrasoAnimacao={0}
-        />
+      {error && <Alert type="error" message={error} showIcon className="mt-4" />}
 
-        <CartaoVacinas
-          titulo="VACINAS PENDENTES"
-          itens={pendentes}
-          comVerMais
-          textoVazio="Você não tem vacinas pendentes."
-          atrasoAnimacao={100}
-        />
+      {loading ? (
+        <div className="mt-8 flex justify-center py-8">
+          <Spin />
+        </div>
+      ) : !hasBooklet && !error ? (
+        <SemCadernetaCard />
+      ) : (
+        <div className="mt-6 flex flex-col gap-5">
+          <CartaoVacinas
+            titulo="PRÓXIMAS VACINAS"
+            itens={proximas}
+            textoVazio="Nenhuma vacina prevista por enquanto."
+            atrasoAnimacao={0}
+          />
 
-        <CartaoVacinas
-          titulo="VACINAS EM ATRASO"
-          itens={atrasadas}
-          variante="atraso"
-          comVerMais
-          textoVazio="Você não tem vacinas em atraso."
-          atrasoAnimacao={200}
-        />
-      </div>
+          <CartaoVacinas
+            titulo="VACINAS PENDENTES"
+            itens={pendentes}
+            comVerMais
+            textoVazio="Você não tem vacinas pendentes."
+            atrasoAnimacao={100}
+          />
+
+          <CartaoVacinas
+            titulo="VACINAS EM ATRASO"
+            itens={atrasadas}
+            variante="atraso"
+            comVerMais
+            textoVazio="Você não tem vacinas em atraso."
+            atrasoAnimacao={200}
+          />
+        </div>
+      )}
     </div>
   );
 }

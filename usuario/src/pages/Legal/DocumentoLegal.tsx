@@ -8,25 +8,14 @@ interface DocumentoLegalProps {
   tipo: 'termos' | 'privacidade';
 }
 
-// Enquanto houver trechos marcados com [INFORMAÇÃO A CONFIRMAR] nos
-// textos, esta faixa avisa que o documento ainda é preliminar. Quando a
-// equipe responsável preencher tudo, troque para false.
-const MOSTRAR_AVISO_PRELIMINAR = true;
-
-// Mostra **negrito** e destaca os trechos [INFORMAÇÃO A CONFIRMAR ...].
+// Mostra **negrito** e remove eventuais marcadores residuais de rascunho.
 function renderizarTextoInline(texto: string): ReactNode[] {
-  const partes = texto.split(/(\*\*[^*]+\*\*|\[INFORMAÇÃO A CONFIRMAR[^\]]*\])/g);
+  const textoLimpo = texto.replace(/\[INFORMAÇÃO A CONFIRMAR[^\]]*\]\s*/g, '');
+  const partes = textoLimpo.split(/(\*\*[^*]+\*\*)/g);
 
   return partes.map((parte, indice) => {
     if (parte.startsWith('**') && parte.endsWith('**')) {
       return <strong key={indice}>{parte.slice(2, -2)}</strong>;
-    }
-    if (parte.startsWith('[INFORMAÇÃO A CONFIRMAR')) {
-      return (
-        <mark key={indice} className="rounded bg-amber-100 px-1 text-amber-900">
-          {parte}
-        </mark>
-      );
     }
     return <Fragment key={indice}>{parte}</Fragment>;
   });
@@ -130,14 +119,6 @@ function DocumentoLegal({ tipo }: DocumentoLegalProps) {
       </header>
 
       <main className="mx-auto max-w-3xl px-6 py-8 sm:px-10 sm:py-10">
-        {MOSTRAR_AVISO_PRELIMINAR && (
-          <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
-            Versão preliminar: os trechos destacados como [INFORMAÇÃO A
-            CONFIRMAR] ainda precisam ser preenchidos pela equipe responsável
-            antes da publicação.
-          </p>
-        )}
-
         <article
           lang="pt-BR"
           className="text-justify text-sm leading-relaxed text-gray-800 hyphens-auto sm:text-base"

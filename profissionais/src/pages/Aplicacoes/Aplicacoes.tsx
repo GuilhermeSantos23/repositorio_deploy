@@ -1,19 +1,23 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { RECORTES } from '../../data/vaccinesData';
-import { MOCK_PROFESSIONALS } from '../../data/mockProfessionals';
-import { UNIT_NAME } from '../../data/mockPatients';
 import type { Patient } from '../../types/patient';
+import type { Professional } from '../../types/professional';
+import type { VaccineLot } from '../../types/lot';
 import type { VaccinationRecord } from '../../types/vaccinationRecord';
 import { searchCitizen } from '../../services/cpfService';
-import { getPatientBooklet } from '../../services/cadernetaService';
-import { getLots } from '../../services/lotService';
+import {
+  getCitizenDoseEligibility,
+  getPatientBooklet,
+  type DoseEligibility,
+} from '../../services/cadernetaService';
+import { fetchAvailableShipments } from '../../services/lotService';
 import { ApplicationRegistrationError, registerApplication } from '../../services/applicationService';
 import { useUser } from '../../hooks/useUser';
 import { calculateAge, getRecorteByAge } from '../../utils/ageRules';
 import { getTodayDateString } from '../../utils/dateRules';
 import { formatAnyDate, formatIsoDate } from '../../utils/formatDate';
-import { getAvailableLots } from '../../utils/stockRules';
+import { isLotAvailable } from '../../utils/stockRules';
 import {
   hasErrors,
   validateApplicationData,
@@ -36,8 +40,21 @@ type Step = 'identificacao' | 'vacina' | 'dados' | 'revisao' | 'concluido';
 
 const STEP_INDEX: Record<Step, number> = { identificacao: 0, vacina: 1, dados: 2, revisao: 3, concluido: 3 };
 
-function normalizeName(name: string) {
-  return name.replace(/^(dr\.?|dra\.?)\s+/i, '').trim().toLowerCase();
+function normalizeVaccineLabel(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+function lotMatchesVaccine(item: VaccineLot, vacinaId: string, vacinaName?: string): boolean {
+  if (item.vaccineId.toLowerCase() === vacinaId.toLowerCase()) return true;
+  if (!vacinaName) return false;
+  const lotName = normalizeVaccineLabel(item.vaccineName);
+  const selectedName = normalizeVaccineLabel(vacinaName);
+  if (!lotName || !selectedName) return false;
+  return lotName === selectedName || lotName.includes(selectedName) || selectedName.includes(lotName);
 }
 
 function createInitialValues(patient: Patient): ApplicationFormValues {
@@ -52,7 +69,7 @@ function createInitialValues(patient: Patient): ApplicationFormValues {
 }
 
 function Aplicacoes() {
-  const { userName } = useUser();
+  const { userName, account } = useUser();
   const [step, setStep] = useState<Step>('identificacao');
 
   // Identificação
@@ -65,6 +82,7 @@ function Aplicacoes() {
 
   // Caderneta do cidadão
   const [records, setRecords] = useState<VaccinationRecord[]>([]);
+  const [eligibilityByDose, setEligibilityByDose] = useState<Map<string, DoseEligibility>>(new Map());
   const [bookletOpen, setBookletOpen] = useState(false);
   const [bookletLoading, setBookletLoading] = useState(false);
   const [bookletError, setBookletError] = useState('');
@@ -72,7 +90,21 @@ function Aplicacoes() {
   // Formulário. Fica aqui para ser preservado ao voltar entre as etapas.
   const [values, setValues] = useState<ApplicationFormValues>({ recorteId: RECORTES[0].id, applicationDate: getTodayDateString() });
   const [showErrors, setShowErrors] = useState(false);
-  const [lots, setLots] = useState(() => getLots());
+  const [lots, setLots] = useState<VaccineLot[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    fetchAvailableShipments()
+      .then((list) => {
+        if (active) setLots(list);
+      })
+      .catch(() => {
+        if (active) setLots([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Registro. O ref impede um segundo clique antes de o estado atualizar.
   const submittingRef = useRef(false);
@@ -80,16 +112,33 @@ function Aplicacoes() {
   const [submitError, setSubmitError] = useState('');
   const [registeredSummary, setRegisteredSummary] = useState('');
 
+  const unitName = account?.unidade_nome || 'Unidade de Saúde';
   const patientAge = patient ? calculateAge(patient.birthDate) : 0;
   const recorte = RECORTES.find((item) => item.id === values.recorteId) ?? RECORTES[0];
   const momento = recorte.moments.find((item) => item.id === values.momentoId);
   const vacina = momento?.vaccines.find((item) => item.id === values.vacinaId);
   const dose = vacina?.doses.find((item) => item.id === values.doseId);
-  const availableLots = values.vacinaId ? getAvailableLots(lots, values.vacinaId) : [];
+  const availableLots = values.vacinaId
+    ? lots.filter(
+        (item) =>
+          isLotAvailable(item) &&
+          lotMatchesVaccine(item, values.vacinaId!, vacina?.name),
+      )
+    : [];
   const lot = availableLots.find((item) => item.id === values.lotId);
-  const loggedProfessional =
-    MOCK_PROFESSIONALS.find((item) => normalizeName(item.name) === normalizeName(userName)) ?? MOCK_PROFESSIONALS[0];
-  const professional = MOCK_PROFESSIONALS.find((item) => item.id === values.professionalId) ?? loggedProfessional;
+  const rawCoren =
+    account?.coren_numero ??
+    account?.coren ??
+    account?.registro_profissional ??
+    account?.cofen ??
+    '100011';
+  const professional: Professional = {
+    id: String(account?.id ?? 'profissional-atual'),
+    name: account?.nome || userName || 'Profissional',
+    cofen: String(rawCoren).replace(/\D/g, '') || '100011',
+    unit: unitName,
+  };
+  const professionals: Professional[] = [professional];
 
   const vaccineErrors: ApplicationFormErrors = validateVaccineSelection(values, records);
   const dataErrors: ApplicationFormErrors = patient
@@ -150,8 +199,12 @@ function Aplicacoes() {
   // ---- Caderneta ----
 
   async function loadRecords(current: Patient) {
-    const loaded = await getPatientBooklet(current);
+    const [loaded, eligibility] = await Promise.all([
+      getPatientBooklet(current),
+      current.id ? getCitizenDoseEligibility(current.id) : Promise.resolve(new Map<string, DoseEligibility>()),
+    ]);
     setRecords(loaded);
+    setEligibilityByDose(eligibility);
     return loaded;
   }
 
@@ -241,19 +294,23 @@ function Aplicacoes() {
           doseId: dose.id,
           doseLabel: dose.label,
           lotId: lot.id,
+          loteId: lot.loteId,
+          remessaId: lot.remessaId,
           lotCode: lot.code,
           applicationDate: values.applicationDate,
           professionalId: professional.id,
           professionalName: professional.name,
           professionalCofen: professional.cofen,
-          unit: UNIT_NAME,
+          unit: unitName,
         },
         patient,
       );
 
       // Só agora, com o registro salvo, a tela de sucesso e a caderneta são atualizadas.
       setRegisteredSummary(`${vacina.name} · ${dose.label} · ${formatIsoDate(values.applicationDate)}`);
-      setLots(getLots());
+      fetchAvailableShipments()
+        .then(setLots)
+        .catch(() => {});
       try {
         await loadRecords(patient);
       } catch {
@@ -304,7 +361,7 @@ function Aplicacoes() {
           items: [
             { label: 'Data da aplicação', value: formatIsoDate(values.applicationDate) },
             { label: 'Lote', value: lot?.code ?? 'Não informado' },
-            { label: 'Unidade de saúde', value: UNIT_NAME },
+            { label: 'Unidade de saúde', value: unitName },
             { label: 'Profissional responsável', value: professional.name },
             { label: 'Registro profissional', value: professional.cofen },
           ],
@@ -381,6 +438,7 @@ function Aplicacoes() {
             values={values}
             errors={visibleErrors}
             records={records}
+            eligibilityByDose={eligibilityByDose}
             patientAge={patientAge}
             momentos={recorte.moments}
             vacina={vacina}
@@ -401,9 +459,9 @@ function Aplicacoes() {
             values={values}
             errors={visibleErrors}
             lots={availableLots}
-            professionals={MOCK_PROFESSIONALS}
+            professionals={professionals}
             professional={professional}
-            unit={UNIT_NAME}
+            unit={unitName}
             onChange={changeValues}
           />
           <div className="mt-5 flex justify-between">

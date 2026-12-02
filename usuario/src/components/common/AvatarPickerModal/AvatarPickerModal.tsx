@@ -1,4 +1,5 @@
-import { Modal, Avatar } from 'antd';
+import { useState } from 'react';
+import { Modal, Avatar, Alert } from 'antd';
 import { UserOutlined, CheckOutlined } from '@ant-design/icons';
 import { useUser } from '../../../hooks/useUser';
 import { AVATAR_OPTIONS } from '../../../data/avatars';
@@ -10,23 +11,30 @@ interface AvatarPickerModalProps {
 
 function AvatarPickerModal({ open, onClose }: AvatarPickerModalProps) {
   const { avatarId, setAvatarId } = useUser();
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
-  function handleSelect(id: string) {
-    setAvatarId(id);
-    onClose();
+  async function handleSelect(id: string) {
+    if (saving) return;
+    setError('');
+    setSaving(true);
+    try {
+      await setAvatarId(id);
+      onClose();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível atualizar o avatar.');
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
-    <Modal
-      title="Escolha seu avatar"
-      open={open}
-      onCancel={onClose}
-      footer={null}
-    >
+    <Modal title="Escolha seu avatar" open={open} onCancel={onClose} footer={null}>
       <p className="mb-4 text-sm text-gray-500">
-        Avatares temporários — em breve teremos as ilustrações exclusivas do
-        Vac+.
+        Avatares temporários — em breve teremos as ilustrações exclusivas do Vac+.
       </p>
+
+      {error && <Alert type="error" message={error} showIcon className="mb-4" />}
 
       <div className="grid grid-cols-4 gap-3 sm:grid-cols-5">
         {AVATAR_OPTIONS.map((avatar) => {
@@ -35,9 +43,10 @@ function AvatarPickerModal({ open, onClose }: AvatarPickerModalProps) {
             <button
               key={avatar.id}
               type="button"
+              disabled={saving}
               onClick={() => handleSelect(avatar.id)}
               aria-label={`Selecionar ${avatar.id}`}
-              className={`relative flex items-center justify-center rounded-full ${
+              className={`relative flex items-center justify-center rounded-full disabled:opacity-50 ${
                 isSelected ? 'ring-2 ring-emerald-600 ring-offset-2' : ''
               }`}
             >

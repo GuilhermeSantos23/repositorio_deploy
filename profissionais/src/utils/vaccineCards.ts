@@ -23,6 +23,26 @@ export function getCardKey(vacinaId: string, doseId: string): string {
   return `${vacinaId}:${doseId}`;
 }
 
+const DOSE_SEQUENCE_ORDER = ['dose-1', 'dose-2', 'dose-3', 'reforco', 'reforco-1', 'reforco-2'];
+
+/**
+ * Retorna os IDs de doses anteriores que precisam estar aplicadas antes de `doseId`,
+ * considerando apenas as doses que existem para a vacina informada.
+ */
+export function getRequiredPreviousDoseIds(doseId: string, vaccineDoseIds: string[]): string[] {
+  const targetIndex = DOSE_SEQUENCE_ORDER.indexOf(doseId);
+  if (targetIndex <= 0) return [];
+  return DOSE_SEQUENCE_ORDER.slice(0, targetIndex).filter((id) => vaccineDoseIds.includes(id));
+}
+
+export function hasMissingPreviousDose(
+  doseId: string,
+  vaccineDoseIds: string[],
+  isDoseApplied: (candidateDoseId: string) => boolean,
+): boolean {
+  return getRequiredPreviousDoseIds(doseId, vaccineDoseIds).some((prevId) => !isDoseApplied(prevId));
+}
+
 /**
  * Gera os cards previstos para a idade do cidadão. Grupos de faixa etária
  * mais avançada que a idade dele não geram cards (ficam bloqueados), e

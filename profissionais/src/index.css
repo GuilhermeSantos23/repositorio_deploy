@@ -33,3 +33,59 @@ body,
 body {
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
 }
+
+/* Tema escuro global: reutiliza o padrão visual do Vac+ mantendo Header e menus de navegação intactos. */
+.dark body {
+  background-color: #111827;
+  color: #f3f4f6;
+}
+
+.dark .bg-white:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *) {
+  background-color: #1f2937;
+}
+
+.dark .bg-gray-50:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *) {
+  background-color: #111827;
+}
+
+.dark .bg-gray-100:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *) {
+  background-color: #374151;
+}
+
+.dark .text-gray-900:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *),
+.dark .text-gray-800:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *) {
+  color: #f3f4f6;
+}
+
+.dark .text-gray-700:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *),
+.dark .text-gray-600:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *),
+.dark .text-gray-500:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *),
+.dark .text-gray-400:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *) {
+  color: #8fa396;
+}
+
+.dark .border-gray-100:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *),
+.dark .border-gray-200:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *),
+.dark .border-gray-300:not(header):not(header *):not(nav):not(nav *):not(aside):not(aside *) {
+  border-color: #374151;
+}
+
+.dark input:not([type='checkbox']):not([type='radio']),
+.dark select,
+.dark textarea {
+  background-color: #111827;
+  color: #f3f4f6;
+  border-color: #374151;
+}
+
+.dark .ant-tabs-tab .ant-tabs-tab-btn {
+  color: #8fa396;
+}
+
+.dark .ant-tabs-tab-active .ant-tabs-tab-btn {
+  color: #ffffff !important;
+}
+
+.dark .ant-tabs-ink-bar {
+  background-color: #8fa396;
+}

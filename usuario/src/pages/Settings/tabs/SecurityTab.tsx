@@ -2,23 +2,36 @@ import { useState, type ChangeEvent } from 'react';
 import { Switch, Input, Alert } from 'antd';
 import { useUser } from '../../../hooks/useUser';
 
-// A ativação real da autenticação em duas etapas (envio do código por
-// email) depende do backend. Por enquanto guardamos só a preferência
-// localmente, deixando o ponto de integração pronto para o futuro.
 function SecurityTab() {
-  const { changePassword } = useUser();
-  // A verificação em duas etapas começa desligada.
-  const [twoFactorEnabled, setTwoFactorEnabled] = useState(false);
+  const { changePassword, twoFactorEnabled, toggleTwoFactor } = useUser();
+
+  const [toggling2FA, setToggling2FA] = useState(false);
+  const [twoFactorError, setTwoFactorError] = useState('');
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordError, setPasswordError] = useState('');
   const [passwordSuccess, setPasswordSuccess] = useState('');
+  const [savingPassword, setSavingPassword] = useState(false);
 
-  function handleCurrentPasswordChange(
-    event: ChangeEvent<HTMLInputElement>,
-  ) {
+  async function handleToggleTwoFactor(checked: boolean) {
+    setTwoFactorError('');
+    setToggling2FA(true);
+    try {
+      await toggleTwoFactor(checked);
+    } catch (error) {
+      setTwoFactorError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível atualizar a verificação em duas etapas.',
+      );
+    } finally {
+      setToggling2FA(false);
+    }
+  }
+
+  function handleCurrentPasswordChange(event: ChangeEvent<HTMLInputElement>) {
     setCurrentPassword(event.target.value);
   }
 
@@ -26,20 +39,24 @@ function SecurityTab() {
     setNewPassword(event.target.value);
   }
 
-  function handleConfirmPasswordChange(
-    event: ChangeEvent<HTMLInputElement>,
-  ) {
+  function handleConfirmPasswordChange(event: ChangeEvent<HTMLInputElement>) {
     setConfirmPassword(event.target.value);
   }
 
-  // Confere a senha atual, confere se a nova senha bate com a
-  // confirmação e só então salva a nova senha no localStorage, através
-  // do userService (mesma arquitetura Página -> Service -> localStorage
-  // usada pelo cadastro e pelo login).
   async function handleChangePassword() {
     setPasswordError('');
     setPasswordSuccess('');
 
+    if (!currentPassword) {
+      setPasswordError('Informe sua senha atual.');
+      return;
+    }
+    if (newPassword.length < 8) {
+      setPasswordError('A nova senha deve possuir pelo menos 8 caracteres.');
+      return;
+    }
+
+    setSavingPassword(true);
     try {
       const resultado = await changePassword(
         currentPassword,
@@ -57,8 +74,13 @@ function SecurityTab() {
       setNewPassword('');
       setConfirmPassword('');
     } catch (error) {
-      console.error(error);
-      setPasswordError('Não foi possível alterar a senha. Tente novamente.');
+      setPasswordError(
+        error instanceof Error
+          ? error.message
+          : 'Não foi possível alterar a senha. Tente novamente.',
+      );
+    } finally {
+      setSavingPassword(false);
     }
   }
 
@@ -77,8 +99,16 @@ function SecurityTab() {
             Receba um código de verificação a cada login.
           </p>
         </div>
-        <Switch checked={twoFactorEnabled} onChange={setTwoFactorEnabled} />
+        <Switch
+          checked={twoFactorEnabled}
+          loading={toggling2FA}
+          onChange={handleToggleTwoFactor}
+        />
       </div>
+
+      {twoFactorError && (
+        <Alert type="error" message={twoFactorError} showIcon className="mb-4" />
+      )}
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <label className="block">
@@ -131,9 +161,10 @@ function SecurityTab() {
         <button
           type="button"
           onClick={handleChangePassword}
-          className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400"
+          disabled={savingPassword}
+          className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Alterar Senha
+          {savingPassword ? 'Alterando...' : 'Alterar Senha'}
         </button>
       </div>
     </div>

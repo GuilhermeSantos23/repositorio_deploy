@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { EditOutlined } from '@ant-design/icons';
 import UserAvatar from '../../../components/common/UserAvatar/UserAvatar';
 import AvatarPickerModal from '../../../components/common/AvatarPickerModal/AvatarPickerModal';
-import { CURRENT_REGIONAL_ADMIN } from '../../../mocks/session';
+import { obterContaAtual, type ContaAtual } from '../../../services/authService';
+import { useUser } from '../../../hooks/useUser';
 
 interface InfoFieldProps {
   label: string;
@@ -11,8 +12,21 @@ interface InfoFieldProps {
 
 // Mostra "Não informado" sempre que o dado estiver vazio, nulo ou não
 // cadastrado, para nunca expor undefined/null/texto técnico na tela.
-function getDisplayValue(value: string): string {
-  return value.trim() ? value : 'Não informado';
+function getDisplayValue(value?: string | null): string {
+  return value && value.trim() ? value.trim() : 'Não informado';
+}
+
+function splitFullName(fullName?: string | null): {
+  firstName: string;
+  lastName: string;
+  fullName: string;
+} {
+  const parts = (fullName ?? '').trim().split(/\s+/).filter(Boolean);
+  return {
+    firstName: parts[0] ?? '',
+    lastName: parts.slice(1).join(' '),
+    fullName: parts.join(' '),
+  };
 }
 
 function InfoField({ label, value }: InfoFieldProps) {
@@ -26,20 +40,31 @@ function InfoField({ label, value }: InfoFieldProps) {
   );
 }
 
-// Os dados abaixo são fictícios e servem apenas para a demonstração do
-// frontend. Futuramente serão carregados do perfil do administrador
-// regional autenticado pelo backend. Os campos cadastrais são somente
-// leitura: apenas a foto de perfil pode ser alterada nesta tela.
 function ProfileTab() {
+  const { account, userName } = useUser();
+  const [profileData, setProfileData] = useState<ContaAtual | null>(account);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
-  const [firstName, ...restName] = CURRENT_REGIONAL_ADMIN.name.split(' ');
-  const lastName = restName.join(' ');
-  const email = '';
-  const role = CURRENT_REGIONAL_ADMIN.role;
-  const regional = CURRENT_REGIONAL_ADMIN.regional;
+  useEffect(() => {
+    let active = true;
+    obterContaAtual()
+      .then((current) => {
+        if (active) setProfileData(current);
+      })
+      .catch(() => {
+        // Mantém os dados da sessão atual caso a atualização falhe.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
-  const fullName = `${firstName} ${lastName}`.trim();
+  const { firstName, lastName, fullName } = splitFullName(
+    profileData?.nome ?? account?.nome ?? userName,
+  );
+  const email = profileData?.email ?? '';
+  const role = 'Admin. Regional';
+  const regional = profileData?.regiao_nome ?? '';
 
   return (
     <div className="rounded-lg border border-gray-100 bg-white p-5 shadow-sm">
@@ -66,7 +91,7 @@ function ProfileTab() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <InfoField label="Nome" value={firstName} />
         <InfoField label="Sobrenome" value={lastName} />
-        <InfoField label="Email" value={email} />
+        <InfoField label="E-mail" value={email} />
         <InfoField label="Cargo" value={role} />
         <InfoField label="Regional" value={regional} />
       </div>

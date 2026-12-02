@@ -1,9 +1,17 @@
-import { useState, type ChangeEvent } from 'react';
+import { useEffect, useState, type ChangeEvent } from 'react';
 import { EditOutlined } from '@ant-design/icons';
+import { Alert, Select } from 'antd';
 import { useUser } from '../../../hooks/useUser';
 import UserAvatar from '../../../components/common/UserAvatar/UserAvatar';
 import AvatarPickerModal from '../../../components/common/AvatarPickerModal/AvatarPickerModal';
-import { maskCartaoSus, maskTelefone } from '../../../utils/masks';
+import { maskCartaoSus, maskCPF, maskTelefone, somenteDigitos } from '../../../utils/masks';
+import {
+  atualizarProfissoesCidadao,
+  confirmarTrocaEmailCidadao,
+  confirmarVinculoCidadao,
+  listarProfissoesEspeciais,
+  solicitarTrocaEmailCidadao,
+} from '../../../services/citizenService';
 
 interface FieldProps {
   label: string;
@@ -13,7 +21,6 @@ interface FieldProps {
   disabled?: boolean;
 }
 
-// Campo de formulário simples, reaproveitado pelos campos do Perfil.
 function Field({ label, value, onChange, type = 'text', disabled }: FieldProps) {
   function handleChange(event: ChangeEvent<HTMLInputElement>) {
     onChange(event.target.value);
@@ -35,24 +42,29 @@ function Field({ label, value, onChange, type = 'text', disabled }: FieldProps) 
   );
 }
 
-// O campo de CPF é apenas de leitura, mas o componente Field sempre
-// espera uma função onChange. Esta função existe só para isso.
 function naoFazNada() {
   return;
 }
 
-// Tira tudo que não for número. Usada para guardar o Cartão SUS
-// somente com os dígitos (a máscara com espaços é só visual).
 function apenasNumeros(valor: string): string {
   return valor.replace(/\D/g, '');
 }
 
-// Os campos começam preenchidos com os dados do usuário logado (vindos
-// do UserContext/localStorage) e são salvos de volta ao clicar em
-// "Salvar Alterações". Ao salvar, os dados são atualizados no
-// UserContext, que por sua vez atualiza o localStorage e reflete a
-// mudança em qualquer outra tela que use os mesmos dados (ex: Header).
+function apenasDigitosSus(val: string): string {
+  return apenasNumeros(val).slice(0, 15);
+}
+
+interface ProfissaoOpcao {
+  id: number;
+  nome: string;
+}
+
 function ProfileTab() {
+  const { cpf, email } = useUser();
+  return <ProfileForm key={`${cpf}|${email}`} />;
+}
+
+function ProfileForm() {
   const {
     firstName,
     lastName,
@@ -62,62 +74,226 @@ function ProfileTab() {
     phone,
     susCard,
     region,
+    linkPending,
     updateProfile,
+    refreshSession,
   } = useUser();
 
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [mensagemDeSucesso, setMensagemDeSucesso] = useState('');
-
-  function abrirSeletorDeAvatar() {
-    setIsPickerOpen(true);
-  }
-
-  function fecharSeletorDeAvatar() {
-    setIsPickerOpen(false);
-  }
+  const [mensagemDeErro, setMensagemDeErro] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const [firstNameField, setFirstNameField] = useState(firstName);
   const [lastNameField, setLastNameField] = useState(lastName);
   const [emailField, setEmailField] = useState(email);
-  const [phoneField, setPhoneField] = useState(phone);
-  // susCardField guarda somente os 15 dígitos (sem espaço). A máscara
-  // "XXX XXXX XXXX XXXX" é aplicada só na hora de mostrar no input.
-  const [susCardField, setSusCardField] = useState(susCard);
+  const [phoneField, setPhoneField] = useState(phone ? maskTelefone(phone) : '');
+  const [susCardField, setSusCardField] = useState(apenasDigitosSus(susCard));
   const [regionField, setRegionField] = useState(region);
 
+  // Profissões especiais (GET /profissoes-especiais + PUT /cidadao/profissoes)
+  const [profissoesDisponiveis, setProfissoesDisponiveis] = useState<ProfissaoOpcao[]>([]);
+  const [profissoesSelecionadas, setProfissoesSelecionadas] = useState<number[]>([]);
+
+  // Confirmação de vínculo pendente (POST /cidadao/vinculo/confirmar)
+  const [vinculoCpf, setVinculoCpf] = useState(cpf ? maskCPF(cpf) : '');
+  const [vinculoResponsavel, setVinculoResponsavel] = useState('');
+
+  // Fluxo de troca de e-mail (/cidadao/email/solicitar + /cidadao/email/confirmar)
+  const [emailPassword, setEmailPassword] = useState('');
+  const [emailCode, setEmailCode] = useState('');
+  const [awaitingEmailCode, setAwaitingEmailCode] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function loadProfessions() {
+      try {
+        const raw = await listarProfissoesEspeciais();
+        if (!active) return;
+        const arr = Array.isArray(raw)
+          ? raw
+          : ((raw as Record<string, unknown>)?.profissoes as unknown[]) ??
+            ((raw as Record<string, unknown>)?.items as unknown[]) ??
+            [];
+        const options = arr
+          .filter((i): i is Record<string, unknown> => Boolean(i && typeof i === 'object'))
+          .map((i) => ({
+            id: Number(i.id),
+            nome: String(i.nome ?? i.titulo ?? i.descricao ?? ''),
+          }))
+          .filter((i) => !Number.isNaN(i.id) && i.nome);
+        setProfissoesDisponiveis(options);
+      } catch {
+        /* catálogo opcional; não bloqueia edição de perfil */
+      }
+    }
+    void loadProfessions();
+    return () => {
+      active = false;
+    };
+  }, []);
+
   function handleAlterarCartaoSus(valorDigitado: string) {
-    const somenteNumeros = apenasNumeros(valorDigitado).slice(0, 15);
-    setSusCardField(somenteNumeros);
+    setSusCardField(apenasDigitosSus(valorDigitado));
   }
 
   function handleAlterarTelefone(valorDigitado: string) {
     setPhoneField(maskTelefone(valorDigitado));
   }
 
-  // Salva tudo em uma única chamada. O updateProfile atualiza o usuário
-  // logado no contexto e no localStorage, então o Header, o avatar e as
-  // demais telas passam a usar os novos dados na hora.
-  function handleSave() {
-    updateProfile({
-      firstName: firstNameField,
-      lastName: lastNameField,
-      email: emailField,
-      phone: phoneField,
-      susCard: susCardField,
-      region: regionField,
-    });
+  const emailChanged = emailField.trim() !== email.trim();
 
-    setMensagemDeSucesso('Dados do perfil atualizados com sucesso.');
+  async function handleConfirmarVinculo() {
+    setMensagemDeErro('');
+    setMensagemDeSucesso('');
+    if (!vinculoCpf.trim() || !vinculoResponsavel.trim()) {
+      setMensagemDeErro('Informe o CPF e o nome completo da mãe ou do pai.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await confirmarVinculoCidadao({
+        cpf: vinculoCpf,
+        nome_mae_ou_pai: vinculoResponsavel,
+      });
+      await refreshSession();
+      setMensagemDeSucesso(res?.mensagem ?? 'Vínculo confirmado com sucesso.');
+    } catch (error) {
+      setMensagemDeErro(
+        error instanceof Error ? error.message : 'Não foi possível confirmar o vínculo.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSolicitarTrocaEmail() {
+    setMensagemDeErro('');
+    setMensagemDeSucesso('');
+    if (!emailPassword) {
+      setMensagemDeErro('Informe sua senha atual para alterar o e-mail.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await solicitarTrocaEmailCidadao(emailField, emailPassword);
+      setAwaitingEmailCode(true);
+      setMensagemDeSucesso(
+        res?.mensagem ?? 'Código de confirmação enviado para o novo e-mail.',
+      );
+    } catch (error) {
+      setMensagemDeErro(
+        error instanceof Error ? error.message : 'Não foi possível solicitar a troca de e-mail.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleConfirmarTrocaEmail() {
+    setMensagemDeErro('');
+    setMensagemDeSucesso('');
+    if (emailCode.length !== 6) {
+      setMensagemDeErro('Informe o código de 6 dígitos enviado para o novo e-mail.');
+      return;
+    }
+    setSaving(true);
+    try {
+      const res = await confirmarTrocaEmailCidadao(emailCode);
+      setAwaitingEmailCode(false);
+      setEmailPassword('');
+      setEmailCode('');
+      await refreshSession();
+      setMensagemDeSucesso(res?.mensagem ?? 'E-mail atualizado com sucesso.');
+    } catch (error) {
+      setMensagemDeErro(
+        error instanceof Error ? error.message : 'Não foi possível confirmar o novo e-mail.',
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleSave() {
+    setMensagemDeSucesso('');
+    setMensagemDeErro('');
+
+    if (!firstNameField.trim()) {
+      setMensagemDeErro('O primeiro nome é obrigatório.');
+      return;
+    }
+    const phoneDigits = apenasNumeros(phoneField);
+    if (phoneDigits && phoneDigits.length < 10) {
+      setMensagemDeErro('Informe o telefone com DDD.');
+      return;
+    }
+    if (susCardField && susCardField.length !== 15) {
+      setMensagemDeErro('O Cartão SUS deve conter 15 números.');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await updateProfile({
+        firstName: firstNameField,
+        lastName: lastNameField,
+        email: emailField,
+        phone: phoneField,
+        susCard: susCardField,
+        region: regionField,
+      });
+      if (profissoesSelecionadas.length > 0) {
+        await atualizarProfissoesCidadao(profissoesSelecionadas);
+      }
+      setMensagemDeSucesso('Dados do perfil atualizados com sucesso.');
+    } catch (error) {
+      setMensagemDeErro(
+        error instanceof Error ? error.message : 'Não foi possível atualizar o perfil.',
+      );
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
     <div className="rounded-lg border border-gray-100 bg-white p-5 shadow-sm">
       <h2 className="text-sm font-bold tracking-wide text-gray-800">Perfil</h2>
 
+      {linkPending && (
+        <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
+          <p className="text-sm font-semibold text-amber-900">
+            Confirmação de vínculo pendente
+          </p>
+          <p className="mt-1 text-xs text-amber-800">
+            Confirme sua titularidade informando seu CPF e o nome completo da mãe ou do pai.
+          </p>
+          <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field
+              label="CPF"
+              value={vinculoCpf}
+              onChange={(v) => setVinculoCpf(maskCPF(v))}
+            />
+            <Field
+              label="Nome completo da mãe ou do pai"
+              value={vinculoResponsavel}
+              onChange={setVinculoResponsavel}
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleConfirmarVinculo}
+            disabled={saving}
+            className="mt-3 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+          >
+            Confirmar vínculo
+          </button>
+        </div>
+      )}
+
       <div className="mt-4 mb-6 flex items-center gap-4">
         <button
           type="button"
-          onClick={abrirSeletorDeAvatar}
+          onClick={() => setIsPickerOpen(true)}
           aria-label="Alterar avatar"
           className="relative"
         >
@@ -130,39 +306,84 @@ function ProfileTab() {
       </div>
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-        <Field
-          label="Primeiro nome"
-          value={firstNameField}
-          onChange={setFirstNameField}
-        />
-        <Field
-          label="Sobrenome"
-          value={lastNameField}
-          onChange={setLastNameField}
-        />
-        {/* CPF não pode ser editado aqui porque é a chave usada para
-            encontrar o usuário no login. */}
-        <Field label="CPF" value={cpf} onChange={naoFazNada} disabled />
-        <Field
-          label="Email"
-          value={emailField}
-          onChange={setEmailField}
-          type="email"
-        />
-        <Field
-          label="Telefone"
-          value={phoneField}
-          onChange={handleAlterarTelefone}
-        />
+        <Field label="Primeiro nome" value={firstNameField} onChange={setFirstNameField} />
+        <Field label="Sobrenome" value={lastNameField} onChange={setLastNameField} />
+        <Field label="CPF" value={cpf ? maskCPF(cpf) : ''} onChange={naoFazNada} disabled />
+        <Field label="Email" value={emailField} onChange={setEmailField} type="email" />
+        <Field label="Telefone" value={phoneField} onChange={handleAlterarTelefone} />
         <Field
           label="Cartão SUS"
           value={maskCartaoSus(susCardField)}
           onChange={handleAlterarCartaoSus}
         />
-        {/* Região é um campo de texto digitável, não uma lista de opções,
-            conforme a regra do mega prompt. */}
         <Field label="Região" value={regionField} onChange={setRegionField} />
+        {profissoesDisponiveis.length > 0 && (
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium text-gray-700">
+              Profissões especiais
+            </span>
+            <Select
+              mode="multiple"
+              className="w-full"
+              placeholder="Selecione se aplicável"
+              value={profissoesSelecionadas}
+              onChange={setProfissoesSelecionadas}
+              options={profissoesDisponiveis.map((p) => ({
+                label: p.nome,
+                value: p.id,
+              }))}
+            />
+          </label>
+        )}
       </div>
+
+      {(emailChanged || awaitingEmailCode) && (
+        <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50/50 p-4">
+          <p className="text-sm font-medium text-gray-800">Confirmação de alteração de e-mail</p>
+          {!awaitingEmailCode ? (
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <Field
+                  label="Senha atual"
+                  type="password"
+                  value={emailPassword}
+                  onChange={setEmailPassword}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleSolicitarTrocaEmail}
+                disabled={saving}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+              >
+                Enviar código ao novo e-mail
+              </button>
+            </div>
+          ) : (
+            <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <Field
+                  label="Código de confirmação (6 dígitos)"
+                  value={emailCode}
+                  onChange={(val) => setEmailCode(somenteDigitos(val, 6))}
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleConfirmarTrocaEmail}
+                disabled={saving}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700 disabled:opacity-50"
+              >
+                Confirmar novo e-mail
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {mensagemDeErro && (
+        <Alert type="error" message={mensagemDeErro} showIcon className="mt-4" />
+      )}
 
       {mensagemDeSucesso && (
         <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
@@ -174,16 +395,14 @@ function ProfileTab() {
         <button
           type="button"
           onClick={handleSave}
-          className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400"
+          disabled={saving}
+          className="rounded-lg bg-emerald-300 px-4 py-2 text-sm font-semibold text-emerald-950 transition-colors hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Salvar Alterações
+          {saving ? 'Salvando...' : 'Salvar Alterações'}
         </button>
       </div>
 
-      <AvatarPickerModal
-        open={isPickerOpen}
-        onClose={fecharSeletorDeAvatar}
-      />
+      <AvatarPickerModal open={isPickerOpen} onClose={() => setIsPickerOpen(false)} />
     </div>
   );
 }

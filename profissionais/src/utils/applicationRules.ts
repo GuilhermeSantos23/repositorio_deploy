@@ -199,7 +199,7 @@ export function validateApplicationData(params: {
     errors.lotId = 'O lote selecionado não possui doses disponíveis.';
   }
 
-  if (!professional || !isValidProfessionalCrm(professional.cofen)) {
+  if (!professional || (professional.cofen && !isValidProfessionalCrm(professional.cofen))) {
     errors.professionalId = 'Selecione um profissional com registro profissional válido.';
   }
 

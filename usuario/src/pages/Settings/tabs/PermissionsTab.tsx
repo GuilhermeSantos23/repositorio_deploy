@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Switch, Alert } from 'antd';
+import { registrarLocalizacaoSessao } from '../../../services/citizenService';
 
 interface PermissionItem {
   key: string;
@@ -43,11 +44,20 @@ function PermissionsTab() {
     }
 
     navigator.geolocation.getCurrentPosition(
-      (position) => {
+      async (position) => {
         const { latitude, longitude } = position.coords;
-        setLocationMessage(
-          `Localização capturada (${latitude.toFixed(4)}, ${longitude.toFixed(4)}).`,
-        );
+        try {
+          await registrarLocalizacaoSessao(latitude, longitude);
+          setLocationMessage(
+            `Localização registrada para esta sessão (${latitude.toFixed(4)}, ${longitude.toFixed(4)}).`,
+          );
+        } catch (error) {
+          setLocationMessage(
+            error instanceof Error
+              ? error.message
+              : 'Localização capturada, mas não foi possível registrá-la no servidor.',
+          );
+        }
       },
       () => {
         setLocationMessage(

@@ -29,7 +29,7 @@ function Header({
   onMenuClick,
   adminName = 'Ass. Carla Ribeiro',
   adminRole = 'Admin. Unidade',
-  unitLabel = 'Unidade 77',
+  unitLabel = 'UBS Pimentas',
 }: HeaderProps) {
   const today = formatFullDate(new Date());
   const initials = initialsFromName(adminName);

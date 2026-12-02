@@ -14,6 +14,7 @@ function PreferencesTab() {
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', darkMode);
+    window.dispatchEvent(new Event('vacmais:theme-change'));
   }, [darkMode]);
 
   // Aplica o brilho globalmente, no <body> inteiro (e não só em uma div),
@@ -23,6 +24,7 @@ function PreferencesTab() {
   // quebra o position:fixed da BottomNavigation.
   useEffect(() => {
     document.body.style.filter = brightness === 100 ? '' : `brightness(${brightness}%)`;
+    window.dispatchEvent(new Event('vacmais:theme-change'));
   }, [brightness]);
 
   return (
@@ -31,8 +33,8 @@ function PreferencesTab() {
 
       <div className="mt-4 flex flex-col gap-4">
         <div className="flex items-center justify-between rounded-lg border border-gray-100 p-4">
-          <span className="text-sm font-medium text-gray-700">Tema claro</span>
-          <Switch checked={!darkMode} onChange={(checked) => setDarkMode(!checked)} />
+          <span className="text-sm font-medium text-gray-700">Modo escuro</span>
+          <Switch checked={darkMode} onChange={setDarkMode} />
         </div>
 
         <div className="rounded-lg border border-gray-100 p-4">

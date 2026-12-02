@@ -34,13 +34,13 @@ function IndicatorCard({ icon, title, value, to }: IndicatorCardProps) {
   return (
     <Link to={to} className="block rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2">
       <Card>
-      <div className="flex items-center gap-3">
-        <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-lg text-emerald-700">
-          {icon}
-        </span>
-        <p className="text-sm font-medium text-gray-600">{title}</p>
-      </div>
-      <p className="mt-3 text-3xl font-bold text-gray-900">{value}</p>
+        <div className="flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-emerald-100 text-lg text-emerald-700">
+            {icon}
+          </span>
+          <p className="text-sm font-medium text-gray-600">{title}</p>
+        </div>
+        <p className="mt-3 text-3xl font-bold text-gray-900">{value}</p>
       </Card>
     </Link>
   );
@@ -78,7 +78,6 @@ function Home() {
   const dashboard = getDashboardData();
   const criticalStock = dashboard.criticalStock;
 
- 
   return (
     <div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -88,7 +87,6 @@ function Home() {
             Aqui está o resumo das atividades da sua unidade hoje.
           </p>
         </div>
-
       </div>
 
       <div className="mt-10 grid grid-cols-1 gap-6 sm:grid-cols-3">
@@ -108,7 +106,6 @@ function Home() {
           icon={<BarChartOutlined />}
           title="Total de vacinas aplicadas no mês"
           value={dashboard.vacinasMes}
-
           to="/historico"
         />
       </div>
@@ -144,13 +141,16 @@ function Home() {
         </Card>
 
         <Card>
-          <Link to="/historico" className="block rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2">
-          <div className="mb-5 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-amber-700">
-              <WarningOutlined />
-              <h2 className="font-semibold text-gray-900">Estoque crítico</h2>
+          <Link
+            to="/historico"
+            className="block rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2"
+          >
+            <div className="mb-5 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-amber-700">
+                <WarningOutlined />
+                <h2 className="font-semibold text-gray-900">Estoque crítico</h2>
+              </div>
             </div>
-          </div>
           </Link>
 
           {criticalStock.length > 0 ? (

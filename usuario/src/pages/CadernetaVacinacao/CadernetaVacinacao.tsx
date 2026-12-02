@@ -1,14 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { UserOutlined } from '@ant-design/icons';
-import { CITIZEN, VACCINATION_RECORDS } from '../../data/cadernetaMock';
+import { Alert, Spin } from 'antd';
 import { formatIsoDate } from '../../utils/formatDate';
+import { calculateAge } from '../../utils/ageRules';
+import { maskCPF, maskCartaoSus } from '../../utils/masks';
+import { useUser } from '../../hooks/useUser';
+import { ApiError } from '../../services/apiClient';
+import {
+  obterCadernetaCompleta,
+  obterCondicoesCidadao,
+} from '../../services/citizenService';
+import { hasRealBooklet, mapBookletRecords } from '../../utils/bookletMapper';
+import SemCadernetaCard from '../../components/booklet/SemCadernetaCard';
 import VaccinationBookletView from '../../components/booklet/VaccinationBookletView';
-import type { VaccinationRecord } from '../../types/caderneta';
+import type { CadernetaCitizen, VaccinationRecord } from '../../types/caderneta';
 
 type Tab = 'capa' | 'identificacao' | 'vacinas' | 'caderneta';
 
-// Dados simulados em data/cadernetaMock.ts (trocar pela API quando existir).
-const citizen = CITIZEN;
+interface CitizenViewData extends CadernetaCitizen {
+  age: string;
+  priorityGroup: string;
+}
 
 const tabs: { id: Tab; label: string }[] = [
   { id: 'capa', label: 'Capa' },
@@ -70,7 +82,7 @@ function Field({ label, value }: FieldProps) {
   );
 }
 
-function IdentificacaoContent() {
+function IdentificacaoContent({ citizen }: { citizen: CitizenViewData }) {
   return (
     <div className="flex items-stretch gap-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:gap-8 sm:p-6">
       <div className="my-1 w-1.5 shrink-0 rounded-full bg-emerald-200" />
@@ -81,11 +93,11 @@ function IdentificacaoContent() {
         </div>
 
         <div className="grid w-full grid-cols-1 gap-x-12 gap-y-5 sm:grid-cols-2">
-          <Field label="Nome completo" value={citizen.name} />
-          <Field label="CPF" value={citizen.cpf} />
-          <Field label="Cartão do SUS"value={citizen.susCard ?? 'Não informado'}/>
-          <Field label="Data de Nascimento" value={citizen.birthDate} />
-          <Field label="Idade" value={citizen.age} />
+          <Field label="Nome completo" value={citizen.name || 'Não informado'} />
+          <Field label="CPF" value={citizen.cpf || 'Não informado'} />
+          <Field label="Cartão do SUS" value={citizen.susCard || 'Não informado'} />
+          <Field label="Data de Nascimento" value={citizen.birthDate || 'Não informado'} />
+          <Field label="Idade" value={citizen.age || 'Não informada'} />
           <Field label="Grupo prioritário" value={citizen.priorityGroup} />
         </div>
       </div>
@@ -113,12 +125,10 @@ function VaccineCard({ record }: { record: VaccinationRecord }) {
   );
 }
 
-// Todas as vacinas aplicadas, da mais recente para a mais antiga. Doses
-// apenas previstas ou não tomadas não aparecem aqui.
-function VacinasContent() {
-  const applied = VACCINATION_RECORDS.filter((record) => record.status === 'aplicada').sort(
-    (a, b) => (b.data ?? '').localeCompare(a.data ?? ''),
-  );
+function VacinasContent({ records }: { records: VaccinationRecord[] }) {
+  const applied = records
+    .filter((record) => record.status === 'aplicada')
+    .sort((a, b) => (b.data ?? '').localeCompare(a.data ?? ''));
 
   return (
     <div className="flex items-stretch gap-4 rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:gap-6 sm:p-6">
@@ -126,11 +136,15 @@ function VacinasContent() {
 
       <div className="flex-1">
         <p className="mb-4 text-sm font-semibold text-gray-900">
-          {applied.length === 1 ? '1 vacina aplicada' : `${applied.length} vacinas aplicadas`}
+          {applied.length === 1
+            ? '1 vacina aplicada'
+            : `${applied.length} vacinas aplicadas`}
         </p>
 
         {applied.length === 0 ? (
-          <p className="text-sm text-gray-500">Você ainda não tem vacinas aplicadas registradas.</p>
+          <p className="text-sm text-gray-500">
+            Você ainda não tem vacinas aplicadas registradas.
+          </p>
         ) : (
           <ul className="flex flex-col gap-4">
             {applied.map((record) => (
@@ -145,9 +159,13 @@ function VacinasContent() {
 
 type Viewer = 'closed' | 'view' | 'print';
 
-// Card da caderneta: o documento é o mesmo gerado pelo profissional.
-// Baixar PDF, Imprimir e QR code ficam abaixo do card.
-function CadernetaContent() {
+function CadernetaContent({
+  citizen,
+  records,
+}: {
+  citizen: CitizenViewData;
+  records: VaccinationRecord[];
+}) {
   const [viewer, setViewer] = useState<Viewer>('closed');
   const [notice, setNotice] = useState('');
 
@@ -166,7 +184,10 @@ function CadernetaContent() {
 
           <button
             type="button"
-            onClick={() => { setNotice(''); setViewer('view'); }}
+            onClick={() => {
+              setNotice('');
+              setViewer('view');
+            }}
             className="rounded-lg bg-emerald-600 px-5 py-2 text-sm font-semibold text-white transition-colors hover:bg-emerald-700"
           >
             Visualizar
@@ -187,28 +208,38 @@ function CadernetaContent() {
         </button>
         <button
           type="button"
-          onClick={() => { setNotice(''); setViewer('print'); }}
+          onClick={() => {
+            setNotice('');
+            setViewer('print');
+          }}
           className="text-sm text-gray-600 hover:text-gray-800"
         >
           Imprimir
         </button>
         <button
           type="button"
-          onClick={() => setNotice('O compartilhamento por QR code estará disponível quando a integração com o servidor estiver pronta.')}
+          onClick={() =>
+            setNotice(
+              'O compartilhamento por QR code não possui endpoint disponível nesta versão do servidor.',
+            )
+          }
           className="text-sm text-gray-600 hover:text-gray-800"
         >
           Compartilhar QR code
         </button>
       </div>
 
-      {notice && <p className="px-1 text-sm text-gray-500" role="status">{notice}</p>}
+      {notice && (
+        <p className="px-1 text-sm text-gray-500" role="status">
+          {notice}
+        </p>
+      )}
 
       {viewer !== 'closed' && (
         <VaccinationBookletView
-          // key força uma nova montagem ao alternar entre visualizar e imprimir
           key={viewer}
           citizen={citizen}
-          records={VACCINATION_RECORDS}
+          records={records}
           autoPrint={viewer === 'print'}
           onClose={() => setViewer('closed')}
         />
@@ -217,8 +248,89 @@ function CadernetaContent() {
   );
 }
 
+function priorityGroupFromAge(ageYears: number): string {
+  if (ageYears < 10) return 'Criança';
+  if (ageYears < 20) return 'Adolescente';
+  if (ageYears < 60) return 'Adulto';
+  return 'Idoso';
+}
+
 function CadernetaVacinacao() {
   const [activeTab, setActiveTab] = useState<Tab>('capa');
+  const [records, setRecords] = useState<VaccinationRecord[]>([]);
+  const [hasBooklet, setHasBooklet] = useState(false);
+  const [sensitiveCondition, setSensitiveCondition] = useState<string | undefined>();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  const { fullName, cpf, susCard, birthDate } = useUser();
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const [cadernetaRaw, condicoesRes] = await Promise.allSettled([
+          obterCadernetaCompleta(),
+          obterCondicoesCidadao(),
+        ]);
+        if (!active) return;
+
+        if (cadernetaRaw.status === 'fulfilled') {
+          setError('');
+          const bookletExists = hasRealBooklet(cadernetaRaw.value);
+          setHasBooklet(bookletExists);
+          setRecords(bookletExists ? mapBookletRecords(cadernetaRaw.value) : []);
+        } else if (
+          cadernetaRaw.reason instanceof ApiError &&
+          cadernetaRaw.reason.status === 404
+        ) {
+          setError('');
+          setHasBooklet(false);
+          setRecords([]);
+        } else {
+          setError(
+            cadernetaRaw.reason instanceof Error
+              ? cadernetaRaw.reason.message
+              : 'Não foi possível carregar sua caderneta de vacinação.',
+          );
+        }
+
+        if (condicoesRes.status === 'fulfilled' && Array.isArray(condicoesRes.value)) {
+          const labels = condicoesRes.value
+            .map((c) =>
+              c && typeof c === 'object'
+                ? String((c as Record<string, unknown>).nome ?? (c as Record<string, unknown>).descricao ?? '')
+                : '',
+            )
+            .filter(Boolean);
+          if (labels.length > 0) setSensitiveCondition(labels.join(', '));
+        }
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const citizen: CitizenViewData = useMemo(() => {
+    const formattedBirth = birthDate
+      ? formatIsoDate(birthDate.slice(0, 10), birthDate)
+      : 'Não informado';
+    const ageYears = formattedBirth.includes('/') ? calculateAge(formattedBirth) : 0;
+
+    return {
+      name: fullName || 'Cidadão',
+      cpf: cpf ? maskCPF(cpf) : 'Não informado',
+      susCard: susCard ? maskCartaoSus(susCard) : undefined,
+      birthDate: formattedBirth,
+      age: formattedBirth.includes('/') ? `${ageYears} anos` : 'Não informada',
+      priorityGroup: sensitiveCondition ?? priorityGroupFromAge(ageYears),
+      sensitiveCondition,
+    };
+  }, [fullName, cpf, susCard, birthDate, sensitiveCondition]);
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -233,10 +345,30 @@ function CadernetaVacinacao() {
         ))}
       </div>
 
-      {activeTab === 'capa' && <CapaContent />}
-      {activeTab === 'identificacao' && <IdentificacaoContent />}
-      {activeTab === 'vacinas' && <VacinasContent />}
-      {activeTab === 'caderneta' && <CadernetaContent />}
+      {error && <Alert type="error" message={error} showIcon />}
+
+      {loading && activeTab !== 'capa' && activeTab !== 'identificacao' ? (
+        <div className="flex justify-center py-8">
+          <Spin />
+        </div>
+      ) : (
+        <>
+          {activeTab === 'capa' && <CapaContent />}
+          {activeTab === 'identificacao' && <IdentificacaoContent citizen={citizen} />}
+          {activeTab === 'vacinas' &&
+            (!hasBooklet && !error ? (
+              <SemCadernetaCard />
+            ) : (
+              <VacinasContent records={records} />
+            ))}
+          {activeTab === 'caderneta' &&
+            (!hasBooklet && !error ? (
+              <SemCadernetaCard />
+            ) : (
+              <CadernetaContent citizen={citizen} records={records} />
+            ))}
+        </>
+      )}
     </div>
   );
 }

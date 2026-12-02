@@ -3,49 +3,46 @@ import { Link, useNavigate } from 'react-router-dom';
 import { CloseCircleOutlined, MailOutlined } from '@ant-design/icons';
 import AuthLayout from '../../layouts/AuthLayout/AuthLayout';
 import FormField from '../../components/form/FormField/FormField';
+import PasswordField from '../../components/form/PasswordField/PasswordField';
 import { maskCPF, somenteDigitos } from '../../utils/masks';
-import { cpfCompleto } from '../../utils/validators';
+import { cpfCompleto, validarSenha } from '../../utils/validators';
 import {
+  definirNovaSenhaRecuperacao,
+  entrarSemTrocarSenhaRecuperacao,
   solicitarCodigoRecuperacao,
   validarCodigoRecuperacao,
 } from '../../services/recuperacaoService';
+import { useUser } from '../../hooks/useUser';
 
-type Etapa = 'cpf' | 'codigo';
+type Etapa = 'cpf' | 'codigo' | 'escolha' | 'nova_senha' | 'dois_fatores';
 
 const MENSAGEM_CONEXAO =
   'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.';
-const MENSAGEM_NAO_INTEGRADO =
-  'A recuperação de acesso ainda não está disponível. Tente novamente mais tarde.';
 
-// Recuperação de acesso: CPF -> código de 6 dígitos enviado ao e-mail
-// cadastrado -> entra direto no perfil. NÃO existe etapa de nova senha
-// (a senha só pode ser trocada em Configurações, já autenticado). Este
-// fluxo é independente do 2FA do login.
 function RecuperarAcesso() {
   const [etapa, setEtapa] = useState<Etapa>('cpf');
   const [cpf, setCpf] = useState('');
   const [codigo, setCodigo] = useState('');
+  const [recuperacaoToken, setRecuperacaoToken] = useState('');
+  const [novaSenha, setNovaSenha] = useState('');
+  const [confirmacao, setConfirmacao] = useState('');
+  const [codigo2FA, setCodigo2FA] = useState('');
   const [erroCampo, setErroCampo] = useState('');
+  const [erroConfirmacao, setErroConfirmacao] = useState('');
   const [mensagemErro, setMensagemErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [segundosRestantes, setSegundosRestantes] = useState(0);
   const [codigoExpirado, setCodigoExpirado] = useState(false);
 
   const navigate = useNavigate();
+  const { refreshSession, verifyTwoFactor, resendTwoFactor } = useUser();
 
-  // Contagem regressiva do intervalo de reenvio (valor vindo do backend).
   useEffect(() => {
-    if (segundosRestantes <= 0) {
-      return;
-    }
-    const timer = setTimeout(
-      () => setSegundosRestantes(segundosRestantes - 1),
-      1000,
-    );
+    if (segundosRestantes <= 0) return;
+    const timer = setTimeout(() => setSegundosRestantes(segundosRestantes - 1), 1000);
     return () => clearTimeout(timer);
   }, [segundosRestantes]);
 
-  // Pede o código ao backend. Serve para o primeiro envio e para o reenvio.
   async function pedirCodigo(): Promise<void> {
     setEnviando(true);
     setMensagemErro('');
@@ -59,13 +56,11 @@ function RecuperarAcesso() {
         setCodigoExpirado(false);
       } else if (resultado.status === 'aguardar') {
         setSegundosRestantes(resultado.segundos);
-        setMensagemErro(
-          'Aguarde o intervalo indicado para solicitar um novo código.',
-        );
+        setMensagemErro('Aguarde o intervalo indicado para solicitar um novo código.');
       } else if (resultado.status === 'erro_conexao') {
         setMensagemErro(MENSAGEM_CONEXAO);
       } else {
-        setMensagemErro(MENSAGEM_NAO_INTEGRADO);
+        setMensagemErro(resultado.mensagem);
       }
     } catch {
       setMensagemErro(MENSAGEM_CONEXAO);
@@ -76,10 +71,7 @@ function RecuperarAcesso() {
 
   async function handleSubmitCpf(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    if (enviando) {
-      return;
-    }
+    if (enviando) return;
 
     if (!cpf.trim()) {
       setErroCampo('CPF é obrigatório.');
@@ -96,10 +88,7 @@ function RecuperarAcesso() {
 
   async function handleSubmitCodigo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-
-    if (enviando) {
-      return;
-    }
+    if (enviando) return;
 
     if (codigo.length !== 6) {
       setErroCampo('Digite os 6 números do código.');
@@ -114,24 +103,21 @@ function RecuperarAcesso() {
       const resultado = await validarCodigoRecuperacao(cpf, codigo);
 
       if (resultado.status === 'ok') {
-        // O backend confirmou o código. A sessão deve ser estabelecida
-        // com a credencial devolvida por ele (pendente: o formato ainda
-        // não existe). Se a sessão não estiver ativa, a rota protegida
-        // devolve ao login, então ninguém entra sem confirmação.
-        navigate('/home');
+        setRecuperacaoToken(resultado.recuperacaoToken);
+        setEtapa('escolha');
       } else if (resultado.status === 'invalido') {
-        setErroCampo('Código inválido. Confira os números e tente de novo.');
+        setErroCampo(
+          resultado.mensagem ?? 'Código inválido. Confira os números e tente de novo.',
+        );
       } else if (resultado.status === 'expirado') {
         setCodigoExpirado(true);
         setMensagemErro('O código expirou. Solicite um novo código.');
       } else if (resultado.status === 'tentativas_excedidas') {
-        setMensagemErro(
-          'Muitas tentativas incorretas. Solicite um novo código.',
-        );
+        setMensagemErro('Muitas tentativas incorretas. Solicite um novo código.');
       } else if (resultado.status === 'erro_conexao') {
         setMensagemErro(MENSAGEM_CONEXAO);
       } else {
-        setMensagemErro(MENSAGEM_NAO_INTEGRADO);
+        setMensagemErro(resultado.mensagem);
       }
     } catch {
       setMensagemErro(MENSAGEM_CONEXAO);
@@ -140,10 +126,92 @@ function RecuperarAcesso() {
     }
   }
 
+  async function handleEntrarSemTrocar() {
+    if (enviando || !recuperacaoToken) return;
+    setMensagemErro('');
+    setEnviando(true);
+
+    try {
+      const res = await entrarSemTrocarSenhaRecuperacao(recuperacaoToken);
+      if (res.requiresTwoFactor) {
+        setCodigo2FA('');
+        setEtapa('dois_fatores');
+        return;
+      }
+      if (res.success) {
+        await refreshSession();
+        navigate(res.mustChangePassword ? '/alterar-senha' : '/home', { replace: true });
+      }
+    } catch (error) {
+      setMensagemErro(
+        error instanceof Error ? error.message : 'Não foi possível entrar na conta.',
+      );
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function handleSubmitNovaSenha(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (enviando || !recuperacaoToken) return;
+
+    const erroSenha = validarSenha(novaSenha);
+    if (erroSenha) {
+      setErroCampo(erroSenha);
+      return;
+    }
+    setErroCampo('');
+
+    if (novaSenha !== confirmacao) {
+      setErroConfirmacao('A confirmação da nova senha não confere.');
+      return;
+    }
+    setErroConfirmacao('');
+    setMensagemErro('');
+    setEnviando(true);
+
+    try {
+      await definirNovaSenhaRecuperacao(recuperacaoToken, novaSenha, confirmacao);
+      navigate('/login', { replace: true, state: { recuperacaoSucesso: true } });
+    } catch (error) {
+      setMensagemErro(
+        error instanceof Error ? error.message : 'Não foi possível redefinir a senha.',
+      );
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  async function handleSubmit2FA(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (enviando) return;
+    if (codigo2FA.length !== 6) {
+      setErroCampo('Digite os 6 números do código.');
+      return;
+    }
+    setErroCampo('');
+    setMensagemErro('');
+    setEnviando(true);
+    try {
+      const res = await verifyTwoFactor(codigo2FA);
+      if (res.success && !res.requiresTwoFactor) {
+        navigate(res.mustChangePassword ? '/alterar-senha' : '/home', { replace: true });
+      }
+    } catch (error) {
+      setMensagemErro(
+        error instanceof Error ? error.message : 'Não foi possível verificar o código.',
+      );
+    } finally {
+      setEnviando(false);
+    }
+  }
+
   function voltarParaCpf() {
     setEtapa('cpf');
     setCodigo('');
+    setRecuperacaoToken('');
     setErroCampo('');
+    setErroConfirmacao('');
     setMensagemErro('');
     setCodigoExpirado(false);
   }
@@ -157,15 +225,31 @@ function RecuperarAcesso() {
         Recuperar acesso
       </h2>
 
-      {etapa === 'cpf' ? (
+      {etapa === 'cpf' && (
         <p className="mt-1 text-sm text-gray-500">
           Informe seu CPF para receber um código de verificação.
         </p>
-      ) : (
+      )}
+      {etapa === 'codigo' && (
         <p className="mt-1 flex items-start gap-2 text-sm text-gray-500">
           <MailOutlined className="mt-0.5" />
           Se houver uma conta com este CPF, enviamos um código de 6 números
           para o e-mail cadastrado.
+        </p>
+      )}
+      {etapa === 'escolha' && (
+        <p className="mt-1 text-sm text-gray-500">
+          Código validado! Escolha como deseja prosseguir.
+        </p>
+      )}
+      {etapa === 'nova_senha' && (
+        <p className="mt-1 text-sm text-gray-500">
+          Cadastre uma nova senha para sua conta.
+        </p>
+      )}
+      {etapa === 'dois_fatores' && (
+        <p className="mt-1 text-sm text-gray-500">
+          Informe o código de verificação em duas etapas enviado para seu e-mail.
         </p>
       )}
 
@@ -179,12 +263,8 @@ function RecuperarAcesso() {
         </p>
       )}
 
-      {etapa === 'cpf' ? (
-        <form
-          onSubmit={handleSubmitCpf}
-          className="mt-6 flex flex-col gap-4"
-          noValidate
-        >
+      {etapa === 'cpf' && (
+        <form onSubmit={handleSubmitCpf} className="mt-6 flex flex-col gap-4" noValidate>
           <FormField
             label="CPF"
             type="text"
@@ -194,17 +274,14 @@ function RecuperarAcesso() {
             onChange={(event) => setCpf(maskCPF(event.target.value))}
             error={erroCampo}
           />
-
           <button type="submit" disabled={enviando} className={botaoClasses}>
             {enviando ? 'Enviando...' : 'Enviar código'}
           </button>
         </form>
-      ) : (
-        <form
-          onSubmit={handleSubmitCodigo}
-          className="mt-6 flex flex-col gap-4"
-          noValidate
-        >
+      )}
+
+      {etapa === 'codigo' && (
+        <form onSubmit={handleSubmitCodigo} className="mt-6 flex flex-col gap-4" noValidate>
           <FormField
             label="Código de verificação"
             type="text"
@@ -213,12 +290,9 @@ function RecuperarAcesso() {
             maxLength={6}
             placeholder="000000"
             value={codigo}
-            onChange={(event) =>
-              setCodigo(somenteDigitos(event.target.value, 6))
-            }
+            onChange={(event) => setCodigo(somenteDigitos(event.target.value, 6))}
             error={erroCampo}
           />
-
           <button
             type="submit"
             disabled={enviando || codigoExpirado || codigo.length !== 6}
@@ -226,7 +300,6 @@ function RecuperarAcesso() {
           >
             {enviando ? 'Verificando...' : 'Confirmar código'}
           </button>
-
           <button
             type="button"
             onClick={pedirCodigo}
@@ -237,7 +310,6 @@ function RecuperarAcesso() {
               ? `Reenviar código em ${segundosRestantes}s`
               : 'Reenviar código'}
           </button>
-
           <button
             type="button"
             onClick={voltarParaCpf}
@@ -248,12 +320,99 @@ function RecuperarAcesso() {
         </form>
       )}
 
+      {etapa === 'escolha' && (
+        <div className="mt-6 flex flex-col gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              setErroCampo('');
+              setErroConfirmacao('');
+              setMensagemErro('');
+              setEtapa('nova_senha');
+            }}
+            disabled={enviando}
+            className={botaoClasses}
+          >
+            Cadastrar nova senha
+          </button>
+          <button
+            type="button"
+            onClick={handleEntrarSemTrocar}
+            disabled={enviando}
+            className="w-full rounded-lg border border-gray-300 bg-white py-3 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {enviando ? 'Entrando...' : 'Entrar sem trocar a senha'}
+          </button>
+        </div>
+      )}
+
+      {etapa === 'nova_senha' && (
+        <form onSubmit={handleSubmitNovaSenha} className="mt-6 flex flex-col gap-4" noValidate>
+          <PasswordField
+            label="Nova senha"
+            autoComplete="new-password"
+            value={novaSenha}
+            onChange={(event) => setNovaSenha(event.target.value)}
+            error={erroCampo}
+          />
+          <PasswordField
+            label="Confirmar nova senha"
+            autoComplete="new-password"
+            value={confirmacao}
+            onChange={(event) => setConfirmacao(event.target.value)}
+            error={erroConfirmacao}
+          />
+          <button type="submit" disabled={enviando} className={botaoClasses}>
+            {enviando ? 'Salvando...' : 'Salvar nova senha'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setEtapa('escolha')}
+            disabled={enviando}
+            className="text-sm text-gray-600 hover:underline"
+          >
+            Voltar
+          </button>
+        </form>
+      )}
+
+      {etapa === 'dois_fatores' && (
+        <form onSubmit={handleSubmit2FA} className="mt-6 flex flex-col gap-4" noValidate>
+          <FormField
+            label="Código de verificação"
+            type="text"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            placeholder="000000"
+            value={codigo2FA}
+            onChange={(event) => setCodigo2FA(somenteDigitos(event.target.value, 6))}
+            error={erroCampo}
+          />
+          <button type="submit" disabled={enviando} className={botaoClasses}>
+            {enviando ? 'Confirmando...' : 'Confirmar código'}
+          </button>
+          <button
+            type="button"
+            onClick={async () => {
+              setMensagemErro('');
+              try {
+                await resendTwoFactor();
+              } catch (e) {
+                setMensagemErro(e instanceof Error ? e.message : 'Erro ao reenviar.');
+              }
+            }}
+            disabled={enviando}
+            className="text-sm font-medium text-emerald-700 hover:underline disabled:opacity-50"
+          >
+            Reenviar código
+          </button>
+        </form>
+      )}
+
       <p className="mt-6 text-sm text-gray-600">
         Lembrou a senha?{' '}
-        <Link
-          to="/login"
-          className="font-medium text-emerald-700 hover:underline"
-        >
+        <Link to="/login" className="font-medium text-emerald-700 hover:underline">
           Voltar ao login
         </Link>
       </p>
