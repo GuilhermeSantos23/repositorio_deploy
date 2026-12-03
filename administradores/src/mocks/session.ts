@@ -3,7 +3,7 @@ export const CURRENT_UNIT_ADMIN = {
   name: 'Carla Ribeiro',
   firstName: 'Carla',
   lastName: 'Ribeiro',
-  cpf: '529.982.247-25',
+  cpf: '101.202.301-00',
   email: 'carlaribeiro@gmail.com',
   phone: '',
   role: 'Admin. Unidade',

@@ -4,6 +4,7 @@ import UserAvatar from '../../../components/common/UserAvatar/UserAvatar';
 import AvatarPickerModal from '../../../components/common/AvatarPickerModal/AvatarPickerModal';
 import { obterContaAtual, type ContaAtual } from '../../../services/authService';
 import { useUser } from '../../../hooks/useUser';
+import { CURRENT_REGIONAL_ADMIN } from '../../../mocks/session';
 
 interface InfoFieldProps {
   label: string;
@@ -91,6 +92,7 @@ function ProfileTab() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <InfoField label="Nome" value={firstName} />
         <InfoField label="Sobrenome" value={lastName} />
+        <InfoField label="CPF" value={CURRENT_REGIONAL_ADMIN.cpf} />
         <InfoField label="E-mail" value={email} />
         <InfoField label="Cargo" value={role} />
         <InfoField label="Regional" value={regional} />

@@ -10,6 +10,7 @@
  */
 export const CURRENT_REGIONAL_ADMIN = {
   name: 'Carla Ribeiro',
+  cpf: '111.222.333-96',
   role: 'Admin. Regional',
-  regional: 'Centro',
+  regional: 'Pimentas',
 };
