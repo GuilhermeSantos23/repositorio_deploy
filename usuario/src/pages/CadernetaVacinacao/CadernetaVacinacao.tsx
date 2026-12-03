@@ -345,7 +345,11 @@ function CadernetaVacinacao() {
         ))}
       </div>
 
-      {error && <Alert type="error" message={error} showIcon />}
+     {error &&
+  error !==
+    'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.' && (
+    <Alert type="error" message={error} showIcon />
+  )}
 
       {loading && activeTab !== 'capa' && activeTab !== 'identificacao' ? (
         <div className="flex justify-center py-8">

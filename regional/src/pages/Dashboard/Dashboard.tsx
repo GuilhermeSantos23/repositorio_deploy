@@ -2,13 +2,14 @@
 import { useState } from 'react';
 import {
   DOSES_POR_ZONA,
+  DADOS_PERIODO_VACINACAO_ATUAL,
   ESCALA_VACINACAO,
   PERIODO_REFERENCIA,
+  PERIODO_VACINACAO_ATUAL,
   SERIE_VACINACAO,
   SITUACAO_UNIDADES,
   TOTAL_DOSES_REGIAO,
   UNIDADES_ATIVAS,
-
   valorDoPeriodo,
   type PeriodoVacinacao,
 } from '../../data/mockDashboard';
@@ -181,7 +182,7 @@ function caminhoSuave(pontos: PontoGrafico[]): string {
 }
 
 // GRÁFICO DE VACINAÇÃO
-// Mantém os filtros, valores e aparência originais.
+// Exibe exclusivamente os últimos 12 meses completos.
 
 function GraficoVacinacao({ periodo }: { periodo: PeriodoVacinacao }) {
   const largura = 640;
@@ -199,32 +200,37 @@ function GraficoVacinacao({ periodo }: { periodo: PeriodoVacinacao }) {
 
   const baseY = margem.topo + alturaUtil;
 
-  const pontos: PontoGrafico[] = SERIE_VACINACAO.map(
-    (ponto, indice) => {
-      const valor = valorDoPeriodo(ponto, periodo);
+  const pontos = SERIE_VACINACAO.map((ponto, indice) => {
+    const valor = valorDoPeriodo(ponto, periodo);
 
-      const x =
-        margem.esquerda +
-        (SERIE_VACINACAO.length === 1
-          ? larguraUtil / 2
-          : (indice / (SERIE_VACINACAO.length - 1)) * larguraUtil);
+    const x =
+      margem.esquerda +
+      (SERIE_VACINACAO.length === 1
+        ? larguraUtil / 2
+        : (indice / (SERIE_VACINACAO.length - 1)) * larguraUtil);
 
-      const y =
-        margem.topo +
-        alturaUtil * (1 - valor / ESCALA_VACINACAO.maximo);
+    const y =
+      valor === null
+        ? null
+        : margem.topo +
+          alturaUtil * (1 - valor / ESCALA_VACINACAO.maximo);
 
-      return {
-        x,
-        y,
-        label: ponto.mes,
-      };
-    },
+    return {
+      x,
+      y,
+      label: ponto.mes,
+      valor,
+    };
+  });
+
+  const pontosComValor = pontos.filter(
+    (p): p is PontoGrafico & { valor: number } => p.y !== null,
   );
 
-  const linha = caminhoSuave(pontos);
+  const linha = caminhoSuave(pontosComValor);
 
-  const ultimo = pontos[pontos.length - 1];
-  const primeiro = pontos[0];
+  const ultimo = pontosComValor[pontosComValor.length - 1];
+  const primeiro = pontosComValor[0];
 
   const area =
     ultimo && primeiro
@@ -298,21 +304,19 @@ function GraficoVacinacao({ periodo }: { periodo: PeriodoVacinacao }) {
       )}
 
       {pontos.map((ponto, indice) => (
-        <g key={ponto.label}>
-          <circle
-            cx={ponto.x}
-            cy={ponto.y}
-            r={indice === pontos.length - 1 ? 4.5 : 3.2}
-            fill="#22c55e"
-          >
-            <title>
-              {ponto.label}:{' '}
-              {formatDoses(
-                valorDoPeriodo(SERIE_VACINACAO[indice], periodo),
-              )}{' '}
-              doses
-            </title>
-          </circle>
+        <g key={indice}>
+          {ponto.y !== null && ponto.valor !== null && (
+            <circle
+              cx={ponto.x}
+              cy={ponto.y}
+              r={indice === pontos.length - 1 ? 4.5 : 3.2}
+              fill="#22c55e"
+            >
+              <title>
+                {ponto.label}: {formatDoses(ponto.valor)} doses
+              </title>
+            </circle>
+          )}
 
           <text
             x={ponto.x}
@@ -333,11 +337,11 @@ function CardVacinacao() {
   const [periodo, setPeriodo] =
     useState<PeriodoVacinacao>('mensal');
 
-  const ultimo = SERIE_VACINACAO[SERIE_VACINACAO.length - 1];
-
-  const dosesPeriodo = ultimo
-    ? valorDoPeriodo(ultimo, periodo)
-    : 0;
+  // O indicador lê dezembro/2026 separadamente da série histórica.
+  const dosesPeriodo = valorDoPeriodo(
+    DADOS_PERIODO_VACINACAO_ATUAL,
+    periodo,
+  );
 
   return (
     <article className="flex h-full flex-col rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
@@ -385,11 +389,11 @@ function CardVacinacao() {
 
       <p className="mt-0.5 flex items-baseline gap-2">
         <span className="text-sm font-semibold text-gray-800">
-          {PERIODO_REFERENCIA}
+          {PERIODO_VACINACAO_ATUAL}
         </span>
 
         <span className="text-2xl font-bold text-emerald-500">
-          {formatDoses(dosesPeriodo)}
+          {dosesPeriodo === null ? '----' : formatDoses(dosesPeriodo)}
         </span>
       </p>
 
@@ -538,7 +542,6 @@ function CardSituacaoUnidades() {
           );
         })}
       </div>
-
     </article>
   );
 }

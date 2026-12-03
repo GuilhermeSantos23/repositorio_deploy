@@ -9,34 +9,49 @@ export type PeriodoVacinacao =
   | 'quinzena2';
 
 export interface PontoVacinacaoMensal {
+  id: string;
   mes: string;
+  ano: number;
   mensal: number;
   quinzena1: number;
-  quinzena2: number;
+  quinzena2: number | null;
 }
 
-// Série dos últimos 12 meses.
-// Começa em novembro e termina em outubro.
-// As duas quinzenas somam o valor mensal.
+// Série histórica dos últimos 12 meses:
+// dezembro/2025 até novembro/2026.
+// Dezembro/2026 não entra no gráfico, pois ainda está em andamento.
 
 export const SERIE_VACINACAO: PontoVacinacaoMensal[] = [
-  { mes: 'Nov', mensal: 5720, quinzena1: 2740, quinzena2: 2980 },
-  { mes: 'Dez', mensal: 5980, quinzena1: 2860, quinzena2: 3120 },
-  { mes: 'Jan', mensal: 6240, quinzena1: 2980, quinzena2: 3260 },
-  { mes: 'Fev', mensal: 6580, quinzena1: 3140, quinzena2: 3440 },
-  { mes: 'Mar', mensal: 6920, quinzena1: 3280, quinzena2: 3640 },
-  { mes: 'Abr', mensal: 7340, quinzena1: 3480, quinzena2: 3860 },
-  { mes: 'Mai', mensal: 7960, quinzena1: 3920, quinzena2: 4040 },
-  { mes: 'Jun', mensal: 5200, quinzena1: 2480, quinzena2: 2720 },
-  { mes: 'Jul', mensal: 4900, quinzena1: 2360, quinzena2: 2540 },
-  { mes: 'Ago', mensal: 5050, quinzena1: 2420, quinzena2: 2630 },
-  { mes: 'Set', mensal: 5280, quinzena1: 2540, quinzena2: 2740 },
-  { mes: 'Out', mensal: 5460, quinzena1: 2610, quinzena2: 2850 },
+  { id: '2025-12', mes: 'Dez', ano: 2025, mensal: 5980, quinzena1: 2860, quinzena2: 3120 },
+  { id: '2026-01', mes: 'Jan', ano: 2026, mensal: 6240, quinzena1: 2980, quinzena2: 3260 },
+  { id: '2026-02', mes: 'Fev', ano: 2026, mensal: 6580, quinzena1: 3140, quinzena2: 3440 },
+  { id: '2026-03', mes: 'Mar', ano: 2026, mensal: 6920, quinzena1: 3280, quinzena2: 3640 },
+  { id: '2026-04', mes: 'Abr', ano: 2026, mensal: 7340, quinzena1: 3480, quinzena2: 3860 },
+  { id: '2026-05', mes: 'Mai', ano: 2026, mensal: 7960, quinzena1: 3920, quinzena2: 4040 },
+  { id: '2026-06', mes: 'Jun', ano: 2026, mensal: 5200, quinzena1: 2480, quinzena2: 2720 },
+  { id: '2026-07', mes: 'Jul', ano: 2026, mensal: 4900, quinzena1: 2360, quinzena2: 2540 },
+  { id: '2026-08', mes: 'Ago', ano: 2026, mensal: 5050, quinzena1: 2420, quinzena2: 2630 },
+  { id: '2026-09', mes: 'Set', ano: 2026, mensal: 5280, quinzena1: 2540, quinzena2: 2740 },
+  { id: '2026-10', mes: 'Out', ano: 2026, mensal: 5460, quinzena1: 2610, quinzena2: 2850 },
+  { id: '2026-11', mes: 'Nov', ano: 2026, mensal: 5720, quinzena1: 2740, quinzena2: 2980 },
 ];
+
+// Dados exclusivos do indicador "Período".
+// Dezembro/2026 não deve ser adicionado à série histórica do gráfico.
+
+export const DADOS_PERIODO_VACINACAO_ATUAL: PontoVacinacaoMensal = {
+  id: '2026-12',
+  mes: 'Dez',
+  ano: 2026,
+  mensal: 700,
+  quinzena1: 700,
+  quinzena2: null,
+};
 
 // Referência exibida nos indicadores.
 
-export const PERIODO_REFERENCIA = 'Nov/26';
+export const PERIODO_REFERENCIA = 'Dez/26';
+export const PERIODO_VACINACAO_ATUAL = 'Dez/04';
 
 export const ESCALA_VACINACAO = {
   maximo: 8500,
@@ -78,33 +93,33 @@ export interface DosesZona {
 
 export const DOSES_POR_ZONA: DosesZona[] = [
   {
-    zona: 'Policlínica CECAP',
-    doses: 1980,
+    zona: 'Policlínica Cecap',
+    doses: 180,
     cor: '#123c2e',
   },
   {
     zona: 'Ambulatório da Criança',
-    doses: 1760,
+    doses: 150,
     cor: '#1b7a46',
   },
   {
     zona: 'Saúde Livre Guarulhos Centro',
-    doses: 1420,
+    doses: 120,
     cor: '#2eaf62',
   },
   {
     zona: 'Vacinarte',
-    doses: 1280,
+    doses: 100,
     cor: '#5ed48a',
   },
   {
     zona: 'Dr. Vacina Guarulhos',
-    doses: 980,
+    doses: 80,
     cor: '#9ae6b8',
   },
   {
     zona: 'UBS Vila Barros',
-    doses: 490,
+    doses: 70,
     cor: '#d3f5e4',
   },
 ];
@@ -112,7 +127,7 @@ export const DOSES_POR_ZONA: DosesZona[] = [
 // Total de doses das unidades.
 // Mantido como campo independente, conforme o mock original.
 
-export const TOTAL_DOSES_REGIAO = 7960;
+export const TOTAL_DOSES_REGIAO = 700;
 
 // ESTOQUE DAS UNIDADES
 // Verde: Normal
@@ -180,13 +195,11 @@ export const SITUACAO_UNIDADES: SituacaoGrupo[] = [
 
 // Quantidade de unidades que precisam ser analisadas.
 
-
-
 // Retorna o valor correspondente ao filtro selecionado.
 
 export function valorDoPeriodo(
   ponto: PontoVacinacaoMensal,
   periodo: PeriodoVacinacao,
-): number {
+): number | null {
   return ponto[periodo];
 }

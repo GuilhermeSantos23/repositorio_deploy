@@ -6,33 +6,12 @@ export interface PontoVacinasDia {
   doses: number;
 }
 
-// Novembro/2026 — dias 01 a 25.
+// Dezembro/2026 — dias 01 a 04.
 export const VACINAS_POR_DIA: PontoVacinasDia[] = [
   { dia: 1, doses: 42 },
   { dia: 2, doses: 48 },
   { dia: 3, doses: 46 },
   { dia: 4, doses: 52 },
-  { dia: 5, doses: 56 },
-  { dia: 6, doses: 48 },
-  { dia: 7, doses: 44 },
-  { dia: 8, doses: 52 },
-  { dia: 9, doses: 58 },
-  { dia: 10, doses: 64 },
-  { dia: 11, doses: 65 },
-  { dia: 12, doses: 55 },
-  { dia: 13, doses: 40 },
-  { dia: 14, doses: 46 },
-  { dia: 15, doses: 52 },
-  { dia: 16, doses: 48 },
-  { dia: 17, doses: 42 },
-  { dia: 18, doses: 46 },
-  { dia: 19, doses: 53 },
-  { dia: 20, doses: 51 },
-  { dia: 21, doses: 57 },
-  { dia: 22, doses: 49 },
-  { dia: 23, doses: 62 },
-  { dia: 24, doses: 55 },
-  { dia: 25, doses: 60 },
 ];
 
 export const VARIACAO_MES_ANTERIOR = 8.4;
@@ -42,7 +21,7 @@ export const ESCALA_VACINAS_DIA = {
   marcas: [0, 20, 40, 60],
 };
 
-export const JANELA_VACINAS = 'Janela de Novembro';
+export const JANELA_VACINAS = 'Janela de Dezembro';
 export const DATA_REFERENCIA_DASHBOARD = '25/11/2026';
 
 // Gráfico de funcionários — mantido.

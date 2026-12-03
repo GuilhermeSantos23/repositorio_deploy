@@ -141,7 +141,16 @@ function Home() {
         rápidos.
       </p>
 
-      {error && <Alert type="error" message={error} showIcon className="mt-4" />}
+         {error &&
+        error !==
+          'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.' && (
+          <Alert
+            type="error"
+            message={error}
+            showIcon
+            className="mt-4"
+          />
+        )}
 
       {linkPending && (
         <Alert
@@ -198,13 +207,12 @@ function Home() {
             Status da imunização
           </p>
           <p
-            className={`mt-2 text-lg font-bold ${
-              summary.statusImunizacao === 'Em atraso'
-                ? 'text-red-600'
-                : summary.statusImunizacao === '-------'
-                  ? 'text-gray-500'
-                  : 'text-emerald-600'
-            }`}
+            className={`mt-2 text-lg font-bold ${summary.statusImunizacao === 'Em atraso'
+              ? 'text-red-600'
+              : summary.statusImunizacao === '-------'
+                ? 'text-gray-500'
+                : 'text-emerald-600'
+              }`}
           >
             {loading ? '...' : summary.statusImunizacao}
           </p>

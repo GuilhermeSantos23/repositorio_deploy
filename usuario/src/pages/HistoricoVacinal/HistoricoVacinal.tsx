@@ -97,7 +97,11 @@ function HistoricoVacinal() {
         Aqui estão suas próximas vacinas, as pendentes e as que estão em atraso
       </p>
 
-      {error && <Alert type="error" message={error} showIcon className="mt-4" />}
+      {error &&
+  error !==
+    'Não foi possível conectar ao servidor. Verifique sua conexão e tente novamente.' && (
+    <Alert type="error" message={error} showIcon />
+  )}
 
       {loading ? (
         <div className="mt-8 flex justify-center py-8">

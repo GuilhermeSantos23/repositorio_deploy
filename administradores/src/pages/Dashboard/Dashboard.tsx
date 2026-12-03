@@ -133,11 +133,11 @@ function GraficoVacinasPorDia() {
       viewBox={`0 0 ${largura} ${altura}`}
       className="mt-3 w-full"
       role="img"
-      aria-label="Vacinas entregues por dia em novembro, do dia 01 ao dia 25"
+      aria-label="Vacinas entregues por dia em dezembro, do dia 01 ao dia 04"
     >
       <defs>
         <linearGradient
-          id="gradiente-vacinas-novembro"
+          id="gradiente-vacinas-dezembro"
           x1="0"
           y1="0"
           x2="0"
@@ -176,7 +176,7 @@ function GraficoVacinasPorDia() {
         );
       })}
 
-      {area && <path d={area} fill="url(#gradiente-vacinas-novembro)" />}
+      {area && <path d={area} fill="url(#gradiente-vacinas-dezembro)" />}
 
       {linha && (
         <path
@@ -196,11 +196,11 @@ function GraficoVacinasPorDia() {
             <circle
               cx={ponto.x}
               cy={ponto.y}
-              r={destacar ? 4.5 : 2}
+              r={destacar ? 4.5 : 3.2}
               fill={destacar ? '#16a34a' : '#22c55e'}
             >
               <title>
-                {formatDia(ponto.dia)}/11: {ponto.doses} doses
+                {formatDia(ponto.dia)}/12: {ponto.doses} doses
               </title>
             </circle>
             <text
@@ -250,7 +250,7 @@ function CardVacinasPorDia() {
         </p>
         {ultimo && (
           <p className="font-medium text-emerald-600">
-            {formatDia(ultimo.dia)}/11 · {ultimo.doses} doses
+            {formatDia(ultimo.dia)}/12 · {ultimo.doses} doses
           </p>
         )}
       </div>
