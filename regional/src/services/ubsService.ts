@@ -17,7 +17,7 @@ import { generateUniqueUnitCode } from '../utils/unitCode';
  * exigir mudanças nas telas.
  */
 
-function delay<T>(value: T, ms = 500): Promise<T> {
+function delay<T>(value: T, ms = 800): Promise<T> {
   return new Promise((resolve) => {
     setTimeout(() => resolve(value), ms);
   });

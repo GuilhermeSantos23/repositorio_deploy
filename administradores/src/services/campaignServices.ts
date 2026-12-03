@@ -2,7 +2,7 @@ import type { Campaign, CampaignFormData, CampaignRecord } from '../types/campai
 import { campaignsMock } from '../mocks/campaigns';
 import { calculateCampaignStatus } from '../utils/campaignStatus';
 
-const SIMULATED_LATENCY_MS = 400;
+const SIMULATED_LATENCY_MS = 700;
 
 let campaignRecords: CampaignRecord[] = campaignsMock.map((campaign) => ({ ...campaign }));
 

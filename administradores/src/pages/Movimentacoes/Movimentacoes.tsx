@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Tabs } from 'antd';
 import { SearchOutlined, FilterOutlined } from '@ant-design/icons';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 import MovimentacaoTable from './components/MovimentacaoTable';
 import AplicacaoTable from './components/AplicacaoTable';
 import {
@@ -25,6 +26,7 @@ function Movimentacoes() {
   const [movimentacoes, setMovimentacoes] = useState<MovimentacaoDetalhada[]>([]);
   const [aplicacoes, setAplicacoes] = useState<AplicacaoDetalhada[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [tipoFilter, setTipoFilter] = useState<TipoMovimentacao | 'todos'>('todos');
@@ -44,6 +46,7 @@ function Movimentacoes() {
       setMovimentacoes(movimentacoesResult);
       setAplicacoes(aplicacoesResult);
       setIsLoading(false);
+      setInitialLoading(false);
     }
     loadData();
   }, []);
@@ -88,6 +91,10 @@ function Movimentacoes() {
   }, [aplicacoes, searchTerm, profissionalFilter]);
 
   const profissionalOptions = useMemo(() => getProfissionalFilterOptions(aplicacoes), [aplicacoes]);
+
+  if (initialLoading) {
+    return <PageLoading label="Carregando movimentações..." />;
+  }
 
   return (
     <div className="flex flex-col gap-6">

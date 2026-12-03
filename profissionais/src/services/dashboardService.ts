@@ -127,8 +127,10 @@ export function getDashboardData(today = new Date()): LegacyDashboardData {
     (application) => application.applicationDate.startsWith(monthKey),
   ).length;
 
+  // O registro mockado de caderneta foi deslocado de "Hoje" para "Ontem"
+  // para não exibir uma atividade do próprio dia na apresentação.
   const cadernetasSemana = MOCK_HISTORY.filter(
-    (entry) => entry.action === 'cadastrou-caderneta' && entry.timestamp.startsWith('Hoje'),
+    (entry) => entry.action === 'cadastrou-caderneta' && entry.timestamp.startsWith('Ontem'),
   ).length;
 
   const dynamicApplications: LastApplication[] = MOCK_APPLICATIONS.map((application) => {

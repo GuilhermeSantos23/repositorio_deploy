@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   RiseOutlined,
   SearchOutlined,
   CheckOutlined,
   CloseOutlined,
 } from '@ant-design/icons';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 
 import {
   CAMPANHAS,
@@ -867,6 +868,19 @@ function TabelaLotes() {
 }
 
 function Dashboard() {
+  const [loading, setLoading] = useState(true);
+
+  // O dashboard ainda usa dados mockados: simulamos a latência da requisição
+  // ao backend antes de exibir os indicadores.
+  useEffect(() => {
+    const timer = setTimeout(() => setLoading(false), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (loading) {
+    return <PageLoading label="Carregando dashboard..." />;
+  }
+
   return (
     <div>
       <h1 className="text-xl font-bold text-gray-900">Olá, Carla!</h1>

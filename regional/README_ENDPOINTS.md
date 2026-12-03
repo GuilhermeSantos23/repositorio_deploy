@@ -54,7 +54,7 @@ A autenticação usa Bearer token. O cliente também atualiza a sessão quando o
 | Método | Endpoint | O que faz | Status nesta entrega |
 |---|---|---|---|
 | PUT | `/conta/dois-fatores` | Ativa ou desativa 2FA na conta autenticada. | Catalogado; tela ainda não conectada. |
-| GET | `/conta/dispositivos` | Lista dispositivos/sessões conectados da conta. | Catalogado; tela ainda não conectada. |
+| GET | `/conta/dispositivos` | Lista dispositivos/sessões conectados da conta. | Conectado em Configurações → Dispositivos conectados. |
 | GET | `/notificacoes` | Lista notificações da própria conta; aceita `nao_lidas`. | Catalogado; tela ainda não conectada. |
 | GET | `/notificacoes/contagem` | Conta notificações não lidas. | Catalogado; tela ainda não conectada. |
 | POST | `/notificacoes/lidas` | Marca todas as notificações da conta como lidas. | Catalogado; tela ainda não conectada. |

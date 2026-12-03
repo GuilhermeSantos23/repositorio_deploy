@@ -1,10 +1,11 @@
 import { Tabs, Segmented, Table } from 'antd';
 import { SearchOutlined, UserOutlined } from '@ant-design/icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { MOCK_HISTORY, type HistoryEntry } from '../../data/mockHistory';
 import { MOCK_APPLICATIONS } from '../../data/mockApplications';
 import { MOCK_LOTS } from '../../data/mockLots';
 import { getHistoryEntryTime } from '../../utils/historyOrder';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 
 const getAllApplications = () => MOCK_APPLICATIONS;
 const getLots = () => MOCK_LOTS;
@@ -48,7 +49,7 @@ function matchesQuery(entry: HistoryEntry, query: string) {
 
 function formatHistoryDate(date: string): string {
   const [year, month, day] = date.split('-');
-  return `${day}/${month}/${year}`;
+  return `${day}/${month}/${year.slice(2)}`;
 }
 
 function getIntegratedHistory(): HistoryEntry[] {
@@ -294,7 +295,7 @@ function LoteTab() {
                   <li key={application.id} className="flex flex-col gap-1 py-3 text-sm">
                     <span className="font-medium text-gray-900">{application.patientName}</span>
                     <span className="text-gray-500">
-                      {application.applicationDate.split('-').reverse().join('/')}
+                      {formatHistoryDate(application.applicationDate)}
                     </span>
                     <span className="text-gray-500">
                       {application.professionalName} · COFEN {application.professionalCofen || 'Não identificado'}
@@ -357,6 +358,19 @@ const tabItems = [
 ];
 
 function Historico() {
+  const [loading, setLoading] = useState(true);
+
+  // O histórico ainda é montado a partir de dados mockados. O carregamento
+  // simula a consulta ao backend antes de liberar as abas da tela.
+  useEffect(() => {
+    const timer = setTimeout(() => setLoading(false), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (loading) {
+    return <PageLoading label="Carregando histórico..." />;
+  }
+
   return (
     <div>
       <p className="text-sm text-gray-500">Consulta</p>

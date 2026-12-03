@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Table } from 'antd';
 import {
@@ -12,8 +12,9 @@ import {
 } from '@ant-design/icons';
 import { useUser } from '../../hooks/useUser';
 import { STOCK_CRITICAL_THRESHOLD } from '../../utils/stockRules';
-import { getDashboardData } from '../../services/dashboardService';
+import { getDashboardData, type LegacyDashboardData } from '../../services/dashboardService';
 import { getFirstName } from '../../utils/name';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 
 function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
   return (
@@ -74,8 +75,29 @@ const stockColumns = [
 
 function Home() {
   const { userName } = useUser();
+  const [dashboard, setDashboard] = useState<LegacyDashboardData | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const dashboard = getDashboardData();
+  // Os indicadores ainda vêm de dados mockados: simulamos a latência de uma
+  // chamada ao backend antes de exibir a tela.
+  useEffect(() => {
+    let active = true;
+    const timer = setTimeout(() => {
+      if (!active) return;
+      setDashboard(getDashboardData());
+      setLoading(false);
+    }, 1000);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, []);
+
+  if (loading || !dashboard) {
+    return <PageLoading label="Carregando indicadores..." />;
+  }
+
   const criticalStock = dashboard.criticalStock;
 
   return (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { MedicineBoxOutlined, WarningOutlined, SearchOutlined, FilterOutlined } from '@ant-design/icons';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 import LotTable from './components/LotTable';
 import RegisterLotFlow from './components/RegisterLotFlow';
 import EditLotFlow from './components/EditLotFlow';
@@ -26,6 +27,7 @@ function Estoque() {
     criticalCount: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<StockLevel | 'todos'>('todos');
 
@@ -37,13 +39,17 @@ function Estoque() {
 
   async function loadData() {
     setIsLoading(true);
-    const [lotsResult, lotStats] = await Promise.all([
-      searchTerm ? searchLots(searchTerm) : listLots(),
-      getStockStats(),
-    ]);
-    setLots(lotsResult);
-    setStats(lotStats);
-    setIsLoading(false);
+    try {
+      const [lotsResult, lotStats] = await Promise.all([
+        searchTerm ? searchLots(searchTerm) : listLots(),
+        getStockStats(),
+      ]);
+      setLots(lotsResult);
+      setStats(lotStats);
+    } finally {
+      setIsLoading(false);
+      setInitialLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -83,6 +89,10 @@ function Estoque() {
 
   const nearExpirationLots = lots.filter((lot) => isNearExpiration(lot.expiresAt));
   const criticalLots = lots.filter((lot) => getStockLevel(lot.quantity) === 'critico');
+
+  if (initialLoading) {
+    return <PageLoading label="Carregando estoque..." />;
+  }
 
   return (
     <div className="flex flex-col gap-6">

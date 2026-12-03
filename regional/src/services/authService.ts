@@ -185,3 +185,45 @@ export function cancelarDesafioDoisFatores(): void {
 export function possuiSessao(): boolean {
   return Boolean(getAccessToken());
 }
+
+export interface DispositivoConectadoApi {
+  id?: number | string;
+  nome?: string | null;
+  dispositivo?: string | null;
+  tipo?: string | null;
+  tipo_dispositivo?: string | null;
+  navegador?: string | null;
+  browser?: string | null;
+  sistema_operacional?: string | null;
+  os?: string | null;
+  ip?: string | null;
+  localizacao?: string | null;
+  cidade?: string | null;
+  criado_em?: string | null;
+  primeiro_registro?: string | null;
+  ultimo_acesso?: string | null;
+  atual?: boolean;
+  dispositivo_atual?: boolean;
+  revogado?: boolean;
+  revogado_em?: string | null;
+  ativo?: boolean;
+  status?: string | null;
+}
+
+export async function listarDispositivosConectados(): Promise<DispositivoConectadoApi[]> {
+  // Cada aplicativo guarda a sessão em um namespace próprio
+  // (`vacmais:regional:auth:v1`). A checagem abaixo reforça que os
+  // dispositivos exibidos pertencem a uma conta deste perfil, evitando que um
+  // token de profissional/cidadão/administrador seja reutilizado nesta tela.
+  const account = await obterContaAtual();
+  if (account.perfil !== PERFIL_ATUAL) {
+    clearSession();
+    throw new Error('A sessão atual não pertence a este perfil do Vac+.');
+  }
+
+  const result = await apiRequest<
+    DispositivoConectadoApi[] | { dispositivos?: DispositivoConectadoApi[]; items?: DispositivoConectadoApi[] }
+  >(ENDPOINTS.account.devices);
+  if (Array.isArray(result)) return result;
+  return result.dispositivos ?? result.items ?? [];
+}

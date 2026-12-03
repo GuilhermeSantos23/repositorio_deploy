@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SearchOutlined, FilterOutlined } from '@ant-design/icons';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 import type { Campaign, CampaignFormData, CampaignStatus } from '../../types/campaign';
 import { createCampaign, getCampaigns, updateCampaign } from '../../services/campaignServices';
 import CampaignCard from '../../components/Campanhas/CampaignCard/CampaignCard';
@@ -80,6 +81,10 @@ function Campanhas() {
     fecharModal();
   }
 
+  if (carregando) {
+    return <PageLoading label="Carregando campanhas..." />;
+  }
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
@@ -129,7 +134,7 @@ function Campanhas() {
           </div>
         </div>
 
-        {!carregando && campanhasFiltradas.length === 0 && (
+        {campanhasFiltradas.length === 0 && (
           <div className="rounded-lg border border-gray-100 bg-gray-50 p-8 text-center">
             <p className="font-medium text-gray-700">Nenhuma campanha encontrada.</p>
             <p className="mt-1 text-sm text-gray-400">Tente pesquisar por outro título ou outro filtro.</p>
@@ -138,18 +143,9 @@ function Campanhas() {
 
         {/* No máximo 2 cards por linha, mesmo em telas grandes. */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {carregando &&
-            [1, 2, 3, 4].map((placeholder) => (
-              <div
-                key={placeholder}
-                className="h-28 animate-pulse rounded-lg border border-gray-100 bg-gray-50"
-              />
-            ))}
-
-          {!carregando &&
-            campanhasFiltradas.map((campanha) => (
-              <CampaignCard key={campanha.id} campaign={campanha} onEdit={abrirEdicao} />
-            ))}
+          {campanhasFiltradas.map((campanha) => (
+            <CampaignCard key={campanha.id} campaign={campanha} onEdit={abrirEdicao} />
+          ))}
         </div>
       </div>
 

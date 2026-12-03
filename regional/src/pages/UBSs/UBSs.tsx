@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Modal } from 'antd';
 import { SearchOutlined, FilterOutlined } from '@ant-design/icons';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 import UBSTable from './components/UBSTable';
 import RegisterUBSFlow from './components/RegisterUBSFlow';
 import EditUBSFlow from './components/EditUBSFlow';
@@ -34,6 +35,7 @@ function UBSs() {
     operacoesEncerradas: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchCriterion, setSearchCriterion] = useState<UBSSearchCriterion>('ubs');
   const [statusFilter, setStatusFilter] = useState<UBSStatus | 'todos'>('todos');
@@ -44,13 +46,17 @@ function UBSs() {
 
   async function loadData() {
     setIsLoading(true);
-    const [ubsResult, ubsStats] = await Promise.all([
-      searchTerm ? searchUBSs(searchTerm, searchCriterion) : listUBSs(),
-      getUBSStats(),
-    ]);
-    setUBSList(ubsResult);
-    setStats(ubsStats);
-    setIsLoading(false);
+    try {
+      const [ubsResult, ubsStats] = await Promise.all([
+        searchTerm ? searchUBSs(searchTerm, searchCriterion) : listUBSs(),
+        getUBSStats(),
+      ]);
+      setUBSList(ubsResult);
+      setStats(ubsStats);
+    } finally {
+      setIsLoading(false);
+      setInitialLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -97,6 +103,10 @@ function UBSs() {
   // separada da lógica de filtro, como pedido no escopo da tela.
   const visibleUBSs =
     statusFilter === 'todos' ? ubsList : ubsList.filter((ubs) => ubs.status === statusFilter);
+
+  if (initialLoading) {
+    return <PageLoading label="Carregando UBSs..." />;
+  }
 
   return (
     <div className="flex flex-col gap-6">

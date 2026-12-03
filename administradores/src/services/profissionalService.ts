@@ -15,7 +15,7 @@ import type {
 } from '../types/profissional';
 import { professionalsMock } from '../mocks/professionals';
 
-const SIMULATED_DELAY_MS = 200;
+const SIMULATED_DELAY_MS = 600;
 
 function delay<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), SIMULATED_DELAY_MS));

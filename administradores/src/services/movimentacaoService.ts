@@ -22,7 +22,7 @@ import type {
 } from '../types/movimentacao';
 import type { VaccineLot } from '../types/lot';
 
-const SIMULATED_DELAY_MS = 200;
+const SIMULATED_DELAY_MS = 400;
 
 function delay<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), SIMULATED_DELAY_MS));

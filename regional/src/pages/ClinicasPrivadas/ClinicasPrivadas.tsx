@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SearchOutlined } from '@ant-design/icons';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 import ClinicTable from './components/ClinicTable';
 import ClinicDetailModal from './components/ClinicDetailModal';
 import RegisterClinicFlow from './components/RegisterClinicFlow';
@@ -28,6 +29,7 @@ function ClinicasPrivadas() {
     closedClinics: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [searchCriterion, setSearchCriterion] = useState<ClinicSearchCriterion>('clinic');
 
@@ -38,13 +40,17 @@ function ClinicasPrivadas() {
 
   async function loadData() {
     setIsLoading(true);
-    const [clinicList, clinicStats] = await Promise.all([
-      searchTerm ? searchClinics(searchTerm, searchCriterion) : listClinics(),
-      getClinicStats(),
-    ]);
-    setClinics(clinicList);
-    setStats(clinicStats);
-    setIsLoading(false);
+    try {
+      const [clinicList, clinicStats] = await Promise.all([
+        searchTerm ? searchClinics(searchTerm, searchCriterion) : listClinics(),
+        getClinicStats(),
+      ]);
+      setClinics(clinicList);
+      setStats(clinicStats);
+    } finally {
+      setIsLoading(false);
+      setInitialLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -70,6 +76,10 @@ function ClinicasPrivadas() {
     setSuccessMessage('Clínica alterada com sucesso.');
     loadData();
     setSelectedClinic((prev) => (prev?.id === clinic.id ? clinic : prev));
+  }
+
+  if (initialLoading) {
+    return <PageLoading label="Carregando clínicas privadas..." />;
   }
 
   return (

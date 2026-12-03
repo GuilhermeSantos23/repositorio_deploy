@@ -4,8 +4,15 @@
 // ordem manual no componente.
 //
 // Os mocks usam dois formatos de timestamp:
-// - "Hoje, HH:MM" / "Ontem, HH:MM" (MOCK_HISTORY);
-// - "DD/MM/YYYY" (gerado a partir de application.applicationDate).
+// - "Ontem, HH:MM" (MOCK_HISTORY);
+// - "DD/MM/YY, HH:MM" (MOCK_HISTORY) / "DD/MM/YY"
+//   (gerado a partir de application.applicationDate).
+//
+// A data de referência é fixa para que "Ontem" continue sendo 03/12/2026
+// (e, portanto, mais recente que 02/12/26) independentemente do relógio da
+// máquina durante testes e apresentações.
+const MOCK_REFERENCE_DATE = new Date(2026, 11, 4);
+
 function parseTimeOfDay(time: string | undefined): { hours: number; minutes: number } {
   if (!time) return { hours: 0, minutes: 0 };
 
@@ -29,7 +36,7 @@ function parseRelativeTimestamp(timestamp: string): number | null {
 
   const { hours, minutes } = parseTimeOfDay(timePartRaw);
 
-  const date = new Date();
+  const date = new Date(MOCK_REFERENCE_DATE);
   if (dayPart === 'ontem') {
     date.setDate(date.getDate() - 1);
   }
@@ -39,19 +46,24 @@ function parseRelativeTimestamp(timestamp: string): number | null {
 }
 
 function parseBrazilianDate(timestamp: string): number | null {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(timestamp);
+  const match = /^(\d{2})\/(\d{2})\/(\d{4}|\d{2})(?:,\s*(\d{1,2}):(\d{2}))?$/.exec(timestamp.trim());
   if (!match) return null;
 
-  const [, day, month, year] = match;
-  const date = new Date(Number(year), Number(month) - 1, Number(day));
+  const [, day, month, year, hoursText, minutesText] = match;
+  const fullYear = year.length === 2 ? 2000 + Number(year) : Number(year);
+  const date = new Date(fullYear, Number(month) - 1, Number(day));
+  if (hoursText !== undefined && minutesText !== undefined) {
+    date.setHours(Number(hoursText), Number(minutesText), 0, 0);
+  }
   return date.getTime();
 }
 
 /**
  * Retorna a data/hora (em ms) representada por um timestamp de Histórico,
- * cobrindo os formatos "Hoje, HH:MM", "Ontem, HH:MM" e "DD/MM/YYYY".
- * Caso o formato não seja reconhecido, retorna 0 (mais antigo possível),
- * para nunca quebrar a ordenação.
+ * cobrindo os formatos "Ontem, HH:MM", "DD/MM/YY", "DD/MM/YYYY",
+ * "DD/MM/YY, HH:MM" e "DD/MM/YYYY, HH:MM". Caso o formato não seja
+ * reconhecido, retorna 0 (mais antigo possível), para nunca quebrar a
+ * ordenação.
  */
 export function getHistoryEntryTime(timestamp: string): number {
   return parseRelativeTimestamp(timestamp) ?? parseBrazilianDate(timestamp) ?? 0;

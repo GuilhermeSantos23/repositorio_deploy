@@ -1,5 +1,6 @@
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 import {
   DOSES_POR_ZONA,
   DADOS_PERIODO_VACINACAO_ATUAL,
@@ -549,6 +550,19 @@ function CardSituacaoUnidades() {
 // DASHBOARD
 
 function Dashboard() {
+  const [loading, setLoading] = useState(true);
+
+  // O dashboard ainda usa dados mockados: simulamos a latência da requisição
+  // ao backend antes de exibir os indicadores.
+  useEffect(() => {
+    const timer = setTimeout(() => setLoading(false), 1000);
+    return () => clearTimeout(timer);
+  }, []);
+
+  if (loading) {
+    return <PageLoading label="Carregando dashboard..." />;
+  }
+
   return (
     <div>
       <h1 className="text-xl font-bold text-gray-900">

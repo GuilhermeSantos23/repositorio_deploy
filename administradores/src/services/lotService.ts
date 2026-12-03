@@ -10,7 +10,7 @@ import { CURRENT_UNIT_ADMIN } from '../mocks/session';
 import { getTodayISO } from '../utils/date';
 import { getStockLevel, isNearExpiration } from '../utils/stockRules';
 
-const SIMULATED_DELAY_MS = 200;
+const SIMULATED_DELAY_MS = 600;
 
 function delay<T>(value: T): Promise<T> {
   return new Promise((resolve) => setTimeout(() => resolve(value), SIMULATED_DELAY_MS));

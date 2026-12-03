@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SearchOutlined, FilterOutlined } from '@ant-design/icons';
+import PageLoading from '../../components/common/PageLoading/PageLoading';
 import ProfissionalTable from './components/ProfissionalTable';
 import RegisterProfissionalFlow from './components/RegisterProfissionalFlow';
 import EditProfissionalFlow from './components/EditProfissionalFlow';
@@ -35,6 +36,7 @@ function Profissionais() {
     auxiliares: 0,
   });
   const [isLoading, setIsLoading] = useState(true);
+  const [initialLoading, setInitialLoading] = useState(true);
 
   const [searchTerm, setSearchTerm] = useState('');
   const [administradorFilter, setAdministradorFilter] = useState('todos');
@@ -50,15 +52,19 @@ function Profissionais() {
 
   async function loadData() {
     setIsLoading(true);
-    const [resultado, statsAtuais, listaCompleta] = await Promise.all([
-      searchTerm ? searchProfissionais(searchTerm, 'profissional') : listProfissionais(),
-      getProfissionalStats(),
-      listProfissionais(),
-    ]);
-    setProfissionais(resultado);
-    setStats(statsAtuais);
-    setTodosProfissionais(listaCompleta);
-    setIsLoading(false);
+    try {
+      const [resultado, statsAtuais, listaCompleta] = await Promise.all([
+        searchTerm ? searchProfissionais(searchTerm, 'profissional') : listProfissionais(),
+        getProfissionalStats(),
+        listProfissionais(),
+      ]);
+      setProfissionais(resultado);
+      setStats(statsAtuais);
+      setTodosProfissionais(listaCompleta);
+    } finally {
+      setIsLoading(false);
+      setInitialLoading(false);
+    }
   }
 
   useEffect(() => {
@@ -104,6 +110,10 @@ function Profissionais() {
   const administradorOptions: AdministradorOption[] = getAdministradoresCadastrados(
     todosProfissionais,
   );
+
+  if (initialLoading) {
+    return <PageLoading label="Carregando profissionais..." />;
+  }
 
   return (
     <div className="flex flex-col gap-6">
