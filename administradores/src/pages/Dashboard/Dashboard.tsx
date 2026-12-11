@@ -15,7 +15,6 @@ import {
   LOTES_EM_ATENCAO,
   VACINAS_POR_DIA,
   VARIACAO_MES_ANTERIOR,
-  DATA_REFERENCIA_DASHBOARD,
   DATA_REFERENCIA_LOTES,
   calcularGrauAlerta,
   obterTipoAlerta,
@@ -134,7 +133,7 @@ function GraficoVacinasPorDia() {
       viewBox={`0 0 ${largura} ${altura}`}
       className="mt-3 w-full"
       role="img"
-      aria-label="Vacinas entregues por dia em dezembro, do dia 01 ao dia 04"
+      aria-label="Vacinas entregues por dia em dezembro, do dia 01 ao dia 11"
     >
       <defs>
         <linearGradient
@@ -681,9 +680,6 @@ function TabelaLotes() {
           <p className="mt-2 text-xs text-gray-500">
             Acompanhe validade, problemas do fabricante e níveis de estoque da unidade.
           </p>
-          <p className="mt-1 text-[11px] text-gray-400">
-            Data de referência dos dados: {DATA_REFERENCIA_LOTES}
-          </p>
         </div>
 
         <div className="relative w-full sm:w-72">
@@ -851,7 +847,6 @@ function TabelaLotes() {
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 pt-3 text-xs text-gray-400">
         <span>{remessasAtivas.length} remessa(s) ativa(s) nesta unidade</span>
-        <span>Referência: {DATA_REFERENCIA_LOTES}</span>
       </div>
 
       {remessaSelecionada && (
@@ -888,7 +883,7 @@ function Dashboard() {
         Acompanhe os indicadores e a situação do estoque da sua unidade.
       </p>
       <p className="mt-1 text-xs text-gray-400">
-        Dados demonstrativos com referência em {DATA_REFERENCIA_DASHBOARD}.
+        Dados demonstrativos.
       </p>
 
       <div className="mt-5 grid grid-cols-1 gap-4 xl:grid-cols-5">

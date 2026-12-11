@@ -32,4 +32,22 @@ export const campaignsMock: CampaignRecord[] = [
     disease: '',
     targetAudience: 'Pessoas da região alcançadas pela ação de vacinação.',
   },
+  {
+    id: 4,
+    title: 'Campanha de vacinação contra o Sarampo',
+    description: 'Proteja as crianças e mantenha a caderneta em dia.',
+    publishedAt: '2026-11-20',
+    endDate: '2027-01-31',
+    disease: 'Tríplice viral',
+    targetAudience: 'Crianças de 1 a 5 anos e profissionais de saúde.',
+  },
+  {
+    id: 5,
+    title: 'Campanha de vacinação contra a Febre amarela',
+    description: 'Vacine-se antes de viajar para áreas de risco.',
+    publishedAt: '2026-12-18',
+    endDate: '2027-02-28',
+    disease: 'Febre amarela',
+    targetAudience: 'Pessoas que vão viajar para áreas de risco.',
+  },
 ];

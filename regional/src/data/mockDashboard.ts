@@ -43,15 +43,15 @@ export const DADOS_PERIODO_VACINACAO_ATUAL: PontoVacinacaoMensal = {
   id: '2026-12',
   mes: 'Dez',
   ano: 2026,
-  mensal: 700,
-  quinzena1: 700,
+  mensal: 1800,
+  quinzena1: 1800,
   quinzena2: null,
 };
 
 // Referência exibida nos indicadores.
 
 export const PERIODO_REFERENCIA = 'Dez/26';
-export const PERIODO_VACINACAO_ATUAL = 'Dez/04';
+export const PERIODO_VACINACAO_ATUAL = 'Dez/11';
 
 export const ESCALA_VACINACAO = {
   maximo: 8500,
@@ -94,32 +94,32 @@ export interface DosesZona {
 export const DOSES_POR_ZONA: DosesZona[] = [
   {
     zona: 'Policlínica Cecap',
-    doses: 180,
+    doses: 450,
     cor: '#123c2e',
   },
   {
     zona: 'Ambulatório da Criança',
-    doses: 150,
+    doses: 380,
     cor: '#1b7a46',
   },
   {
     zona: 'Saúde Livre Guarulhos Centro',
-    doses: 120,
+    doses: 320,
     cor: '#2eaf62',
   },
   {
     zona: 'Vacinarte',
-    doses: 100,
+    doses: 260,
     cor: '#5ed48a',
   },
   {
     zona: 'Dr. Vacina Guarulhos',
-    doses: 80,
+    doses: 220,
     cor: '#9ae6b8',
   },
   {
     zona: 'UBS Vila Barros',
-    doses: 70,
+    doses: 170,
     cor: '#d3f5e4',
   },
 ];
@@ -127,7 +127,7 @@ export const DOSES_POR_ZONA: DosesZona[] = [
 // Total de doses das unidades.
 // Mantido como campo independente, conforme o mock original.
 
-export const TOTAL_DOSES_REGIAO = 700;
+export const TOTAL_DOSES_REGIAO = 1800;
 
 // ESTOQUE DAS UNIDADES
 // Verde: Normal

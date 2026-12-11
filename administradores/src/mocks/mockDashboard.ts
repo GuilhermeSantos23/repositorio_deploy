@@ -6,12 +6,19 @@ export interface PontoVacinasDia {
   doses: number;
 }
 
-// Dezembro/2026 — dias 01 a 04.
+// Dezembro/2026 — dias 01 a 11.
 export const VACINAS_POR_DIA: PontoVacinasDia[] = [
   { dia: 1, doses: 42 },
   { dia: 2, doses: 48 },
   { dia: 3, doses: 46 },
   { dia: 4, doses: 52 },
+  { dia: 5, doses: 39 },
+  { dia: 6, doses: 61 },
+  { dia: 7, doses: 55 },
+  { dia: 8, doses: 44 },
+  { dia: 9, doses: 58 },
+  { dia: 10, doses: 48 },
+  { dia: 11, doses: 52 },
 ];
 
 export const VARIACAO_MES_ANTERIOR = 8.4;
@@ -38,11 +45,11 @@ export const FUNCIONARIOS: SegmentoDonut[] = [
   { id: 'bloqueados', label: 'Funcionários bloqueados', valor: 1, cor: '#f08b8b' },
 ];
 
-// Gráfico de campanhas — mantido.
+// Gráfico de campanhas — 1 ativa, 1 agendada e 3 encerradas (total 5).
 export const CAMPANHAS: SegmentoDonut[] = [
-  { id: 'ativas', label: 'Campanhas ativas', valor: 3, cor: '#3dce7c' },
-  { id: 'agendadas', label: 'Agendadas', valor: 2, cor: '#f0a04b' },
-  { id: 'encerradas', label: 'Encerradas', valor: 1, cor: '#f08b8b' },
+  { id: 'ativas', label: 'Campanhas ativas', valor: 1, cor: '#3dce7c' },
+  { id: 'agendadas', label: 'Agendadas', valor: 1, cor: '#f0a04b' },
+  { id: 'encerradas', label: 'Encerradas', valor: 3, cor: '#f08b8b' },
 ];
 
 export type StatusLoteAtencao = 'critico' | 'baixo' | 'a_vencer' | 'normal';
